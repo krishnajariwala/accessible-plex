@@ -1,0 +1,38 @@
+<Window x:Class="AccessiblePlex.Views.ListPickerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="480" Height="420"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgPrimaryBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        KeyDown="OnWindowKeyDown">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="PromptText" Grid.Row="0" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" TextWrapping="Wrap"
+                   AutomationProperties.HeadingLevel="Level1" />
+
+        <ListBox x:Name="PickerList" Grid.Row="1"
+                 Background="{StaticResource BgSecondaryBrush}"
+                 Foreground="{StaticResource TextPrimaryBrush}"
+                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                 FontSize="14"
+                 MouseDoubleClick="OnListDoubleClick"
+                 KeyDown="OnListKeyDown" />
+
+        <StackPanel x:Name="PinPanel" Grid.Row="2" Visibility="Collapsed" Margin="0,10,0,0">
+            <TextBlock Text="PIN (if required by this Plex Home user):" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+            <PasswordBox x:Name="PinBox" FontSize="14" Padding="8,6" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="_Cancel" IsCancel="True" Style="{StaticResource SecondaryButton}" MinWidth="90" Margin="0,0,8,0" />
+            <Button Content="_Select" IsDefault="True" Click="OnConfirmClick" Style="{StaticResource PrimaryButton}" MinWidth="90" />
+        </StackPanel>
+    </Grid>
+</Window>

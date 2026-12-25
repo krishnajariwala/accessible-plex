@@ -1,0 +1,162 @@
+<Window x:Class="AccessiblePlex.Views.InvitesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Accessible Plex — Server Invites &amp; Sharing"
+        Width="720" Height="600"
+        MinWidth="580" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgPrimaryBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        KeyDown="OnWindowKeyDown">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Server Invites &amp; Sharing" FontSize="22" FontWeight="Bold"
+                       Foreground="{StaticResource AccentAmberBrush}"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Text="Accept incoming server invites from friends, invite others to your own server, or manage active shares."
+                       FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" />
+        </StackPanel>
+
+        <TabControl Grid.Row="1" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderSubtleBrush}">
+            <!-- Tab 1: Incoming Pending Invites -->
+            <TabItem Header="_Incoming Invites">
+                <DockPanel Margin="14">
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Content="_Accept Selected Invite" Command="{Binding AcceptSelectedInviteCommand}"
+                                Style="{StaticResource PrimaryButton}" MinWidth="180" Margin="0,0,8,0"
+                                IsEnabled="{Binding HasReceivedInvites}" />
+                        <Button Content="_Decline Invite" Command="{Binding DeclineSelectedInviteCommand}"
+                                Style="{StaticResource SecondaryButton}" MinWidth="120" Margin="0,0,8,0"
+                                IsEnabled="{Binding HasReceivedInvites}" />
+                        <Button Content="_Refresh" Command="{Binding RefreshCommand}"
+                                Style="{StaticResource SecondaryButton}" />
+                    </StackPanel>
+
+                    <StackPanel>
+                        <TextBlock Text="Pending invitations waiting for your approval:" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <ListBox x:Name="ReceivedInvitesList"
+                                 ItemsSource="{Binding ReceivedInvites}"
+                                 SelectedItem="{Binding SelectedReceivedInvite, Mode=TwoWay}"
+                                 Background="{StaticResource BgPrimaryBrush}"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 ItemContainerStyle="{StaticResource MediaListBoxItem}"
+                                 MinHeight="200"
+                                 AutomationProperties.Name="Incoming pending server invites"
+                                 KeyDown="OnReceivedListKeyDown">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="8,6" AutomationProperties.Name="{Binding AccessibleLabel}">
+                                        <TextBlock Text="{Binding ServerName}" FontSize="16" FontWeight="Bold" />
+                                        <TextBlock Text="{Binding OwnerName, StringFormat='Invited by: {0}'}" FontSize="13"
+                                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="No pending incoming invites right now."
+                                   FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,10,0,0"
+                                   Visibility="{Binding NoReceivedInvites, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </DockPanel>
+            </TabItem>
+
+            <!-- Tab 2: Invite Others to Your Server -->
+            <TabItem Header="I_nvite to My Server">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="You don't have any owned Plex servers connected on this account. To invite someone, sign into the account that owns the server."
+                                   TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12"
+                                   Visibility="{Binding NoOwnedServers, Converter={StaticResource BoolToVis}}" />
+
+                        <StackPanel Visibility="{Binding HasOwnedServers, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Choose Your Server:" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding OwnedServers}" SelectedItem="{Binding SelectedOwnedServer}"
+                                      DisplayMemberPath="Name" Margin="0,0,0,12"
+                                      AutomationProperties.Name="Owned server to share" />
+
+                            <TextBlock Text="Friend's Plex Email or Username:" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding InviteEmail, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource DarkTextBox}" Margin="0,0,0,12"
+                                     AutomationProperties.Name="Friend's Plex email or username" />
+
+                            <TextBlock Text="Libraries to Share:" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ItemsControl ItemsSource="{Binding SelectedServerLibraries}" Margin="0,0,0,10">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected}" Content="{Binding DisplayLabel}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <CheckBox IsChecked="{Binding AllowDownloads}" Content="Allow Downloads / Sync" />
+                            <CheckBox IsChecked="{Binding AllowLiveTv}" Content="Allow Live TV &amp; DVR" />
+
+                            <Button Content="_Send Invite" Command="{Binding SendInviteCommand}"
+                                    Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" MinWidth="150" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Tab 3: Sent Pending & Active Shares -->
+            <TabItem Header="_Sent &amp; Active Shares">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="Sent Pending Invites:" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"
+                                   AutomationProperties.HeadingLevel="Level2" />
+                        <ListBox ItemsSource="{Binding OwnedPendingInvites}"
+                                 SelectedItem="{Binding SelectedOwnedPendingInvite, Mode=TwoWay}"
+                                 Background="{StaticResource BgPrimaryBrush}"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 ItemContainerStyle="{StaticResource MediaListBoxItem}"
+                                 MinHeight="90" MaxHeight="150"
+                                 AutomationProperties.Name="Sent pending server invites">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DisplayLabel}" FontSize="13" Padding="6,4" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Button Content="Cancel Selected _Sent Invite" Command="{Binding CancelSentInviteCommand}"
+                                Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,6,0,16" />
+
+                        <TextBlock Text="Active Shared Servers:" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"
+                                   AutomationProperties.HeadingLevel="Level2" />
+                        <ListBox ItemsSource="{Binding AcceptedShares}"
+                                 SelectedItem="{Binding SelectedAcceptedShare, Mode=TwoWay}"
+                                 Background="{StaticResource BgPrimaryBrush}"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 ItemContainerStyle="{StaticResource MediaListBoxItem}"
+                                 MinHeight="110" MaxHeight="180"
+                                 AutomationProperties.Name="Active shared servers">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DisplayLabel}" FontSize="13" Padding="6,4" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Button Content="_Remove / Leave Selected Share" Command="{Binding RemoveAcceptedShareCommand}"
+                                Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <Border Grid.Row="2" Background="{StaticResource BgSecondaryBrush}" CornerRadius="6" Padding="10,8" Margin="0,12,0,10">
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" FontSize="13"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       AutomationProperties.LiveSetting="Polite" />
+        </Border>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="_Close" Command="{Binding CloseCommand}" Style="{StaticResource SecondaryButton}" MinWidth="100" />
+        </StackPanel>
+    </Grid>
+</Window>

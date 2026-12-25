@@ -1,0 +1,133 @@
+<Window x:Class="AccessiblePlex.Views.SetupWizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Accessible Plex — Quick Setup"
+        Width="700" Height="620"
+        MinWidth="580" MinHeight="500"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgPrimaryBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        KeyDown="OnWindowKeyDown">
+    <Grid Margin="28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <TextBlock Text="Accessible Plex" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AccentAmberBrush}" />
+            <TextBlock Text="{Binding StepHeading}" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,0"
+                       AutomationProperties.HeadingLevel="Level1" />
+        </StackPanel>
+
+        <!-- Step 1: Sign In -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      Visibility="{Binding IsStep1, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <TextBlock Text="Sign in once with your Plex account in your browser. Accessible Plex automatically connects to every server you own and every server you have been invited to."
+                           TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,16" />
+
+                <Button Content="_Sign In with Plex (Opens Browser)"
+                        Command="{Binding SignInWithPlexCommand}"
+                        Style="{StaticResource PrimaryButton}"
+                        HorizontalAlignment="Left" MinWidth="260" Margin="0,0,0,12" />
+
+                <TextBlock Text="{Binding PinCode, StringFormat='Sign-in code (copied to clipboard): {0}'}"
+                           FontSize="16" FontWeight="Bold" Foreground="{StaticResource FocusGoldBrush}" Margin="0,4,0,8">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding PinCode}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <TextBlock Text="{Binding SignedInUserText}" FontSize="14" Foreground="{StaticResource SuccessGreenBrush}" Margin="0,4,0,8" />
+
+                <Button Content="Continue to _Audio Setup"
+                        Command="{Binding GoToStep2Command}"
+                        Style="{StaticResource SecondaryButton}"
+                        HorizontalAlignment="Left" Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Step 2: Audio & Sound Mode -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <TextBlock Text="Movie &amp; Dolby Atmos Output Device (WASAPI):" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <ComboBox ItemsSource="{Binding MovieDevices}"
+                          SelectedItem="{Binding SelectedMovieDevice}"
+                          AutomationProperties.Name="Movie and Dolby Atmos output device"
+                          Margin="0,0,0,12" />
+
+                <TextBlock Text="Screen-Reader &amp; App Audio Mode:" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <RadioButton GroupName="WizardSoundMode" IsChecked="{Binding ModeLeaveAsIs}"
+                             Content="_Leave audio as is (keep exclusive passthrough locked)" />
+                <RadioButton GroupName="WizardSoundMode" IsChecked="{Binding ModeReleaseOnPause}"
+                             Content="_Release exclusive audio when paused (lets NVDA/JAWS speak on HDMI)" />
+                <RadioButton GroupName="WizardSoundMode" IsChecked="{Binding ModeSeparateSoundCard}"
+                             Content="Send app _speech and earcons to a sound card of my choice" />
+
+                <StackPanel Margin="22,8,0,12"
+                            Visibility="{Binding ModeSeparateSoundCard, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Speech &amp; Earcon Sound Card:" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding SpeechDevices}"
+                              SelectedItem="{Binding SelectedSpeechDevice}"
+                              AutomationProperties.Name="Speech and earcon sound card" />
+                    <CheckBox IsChecked="{Binding EnableDirectSpeech}"
+                              Content="Speak app announcements directly on this sound card" Margin="0,6,0,0" />
+                </StackPanel>
+
+                <CheckBox IsChecked="{Binding EnablePassthrough}" Content="Enable full Dolby Atmos / TrueHD / DTS-HD / AC3 raw passthrough" />
+                <CheckBox IsChecked="{Binding EnableExclusive}" Content="Use WASAPI Exclusive mode for untouched uncompressed audio" />
+                <CheckBox IsChecked="{Binding EnableHdr}" Content="Enable 4K HDR10 &amp; Dolby Vision (gpu-next) video rendering" />
+                <CheckBox IsChecked="{Binding EnableEarcons}" Content="Play subtle earcon sounds for startup and option changes" />
+
+                <Button Content="_Test Earcon &amp; Speech"
+                        Command="{Binding TestAudioAndSpeechCommand}"
+                        Style="{StaticResource SecondaryButton}"
+                        HorizontalAlignment="Left" Margin="0,12,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Step 3: Server Discovery -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <TextBlock Text="{Binding DiscoveredSummary}" TextWrapping="Wrap" FontSize="14" LineHeight="22" Margin="0,0,0,16" />
+                <TextBlock Text="Keyboard Quick Reference: Alt+1 Navigation · Alt+2 Movies/Shows · Alt+3 Playback Controls · Ctrl+F Search All Servers · F6 Switch Panes"
+                           TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Live status bar -->
+        <Border Grid.Row="2" Background="{StaticResource BgSecondaryBrush}" CornerRadius="6" Padding="10,8" Margin="0,12,0,12">
+            <TextBlock x:Name="WizardLiveRegion" Text="{Binding StatusText}" TextWrapping="Wrap"
+                       FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
+                       AutomationProperties.LiveSetting="Polite" />
+        </Border>
+
+        <!-- Footer Navigation -->
+        <DockPanel Grid.Row="3">
+            <Button Content="_Back" Command="{Binding BackStepCommand}"
+                    Style="{StaticResource SecondaryButton}" DockPanel.Dock="Left" MinWidth="90" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="_Next: Discover Servers"
+                        Command="{Binding GoToStep3AndDiscoverCommand}"
+                        Style="{StaticResource PrimaryButton}"
+                        Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}" Margin="0,0,8,0" />
+                <Button Content="_Finish &amp; Open Accessible Plex"
+                        Command="{Binding FinishSetupCommand}"
+                        Style="{StaticResource PrimaryButton}"
+                        Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

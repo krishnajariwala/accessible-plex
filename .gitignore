@@ -1,0 +1,24 @@
+# .NET Build Outputs
+bin/
+obj/
+publish/
+*.user
+*.suo
+*.cache
+.vs/
+.vscode/
+
+# Bundled large runtime binaries & AI models (shipped in GitHub Releases, not git)
+tools/
+installer/output/
+*.gguf
+*.onnx
+*.onnx.json
+*.part
+
+# Local secrets, logs, and user state
+credentials.dat
+settings.json
+crash.log
+*.log
+mpv-input.conf
