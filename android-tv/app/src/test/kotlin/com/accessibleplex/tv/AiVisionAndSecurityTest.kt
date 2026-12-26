@@ -61,12 +61,23 @@ class AiVisionAndSecurityTest {
         val scaffold = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/TvMainScaffold.kt")
         assertTrue("TvMainScaffold.kt must exist", scaffold.exists())
         val content = scaffold.readText()
-        assertTrue("TvMainScaffold.kt must define/use DecorativeNavIcon", content.contains("DecorativeNavIcon"))
-        assertTrue("TvMainScaffold.kt must use clearAndSetSemantics", content.contains("clearAndSetSemantics"))
+        assertTrue("TvMainScaffold.kt must define/use AccessibleDrawerItem", content.contains("AccessibleDrawerItem"))
+        assertTrue("NavigationDrawerItem must set contentDescription = label", content.contains("contentDescription = label"))
+        assertTrue("TvMainScaffold.kt must hide glyph and visual text with clearAndSetSemantics {}", content.contains("clearAndSetSemantics {}"))
         assertFalse(
             "Navigation drawer icons must not use bare leadingContent = { Text(...) }",
             content.contains("leadingContent = { Text(")
         )
+        assertTrue(
+            "TvMainScaffold.kt must show UpdateAvailableDialog",
+            content.contains("UpdateAvailableDialog(")
+        )
+        val dialogFile = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/screens/UpdateAvailableDialog.kt")
+        assertTrue("UpdateAvailableDialog.kt must exist", dialogFile.exists())
+        val dialogContent = dialogFile.readText()
+        assertTrue("UpdateAvailableDialog must use Compose Dialog(", dialogContent.contains("Dialog("))
+        assertTrue("UpdateAvailableDialog must set paneTitle", dialogContent.contains("paneTitle = \"Update Available\""))
+        assertTrue("UpdateAvailableDialog must auto-focus Install Update button", dialogContent.contains("installFocus.requestFocus()"))
     }
 
     @Test

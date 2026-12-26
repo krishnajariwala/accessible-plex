@@ -21,11 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,7 +35,6 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.accessibleplex.tv.data.PlexPin
-import com.accessibleplex.tv.data.TvUpdateInfo
 import com.accessibleplex.tv.plex.PhoneticCodeFormatter
 import com.accessibleplex.tv.ui.theme.PlexPalette
 
@@ -47,9 +44,6 @@ fun LoginScreen(
     pin: PlexPin?,
     statusMessage: String,
     isLoading: Boolean,
-    availableUpdate: TvUpdateInfo? = null,
-    onInstallUpdate: () -> Unit = {},
-    onDismissUpdate: () -> Unit = {},
     onReadCodeSlowly: () -> Unit = {},
     onSpeakCharacter: (Int, Char) -> Unit = { _, _ -> },
     onRequestNewCode: () -> Unit
@@ -64,28 +58,6 @@ fun LoginScreen(
             .fillMaxSize()
             .background(PlexPalette.BgPrimary)
     ) {
-        availableUpdate?.let { upd ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(PlexPalette.BgElevated)
-                    .padding(horizontal = 24.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Update available: Accessible Plex TV v${upd.version}",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PlexPalette.FocusGold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onInstallUpdate) { Text("Install Update") }
-                    Button(onClick = onDismissUpdate) { Text("Later") }
-                }
-            }
-        }
-
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -131,8 +103,7 @@ fun LoginScreen(
                                 colors = CardDefaults.colors(containerColor = PlexPalette.BgCard),
                                 modifier = Modifier
                                     .width(126.dp)
-                                    .clearAndSetSemantics {
-                                        role = Role.Button
+                                    .semantics(mergeDescendants = true) {
                                         contentDescription = "$spokenDesc. Press Select to hear again."
                                     }
                             ) {
@@ -141,6 +112,7 @@ fun LoginScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 18.dp, horizontal = 8.dp)
+                                        .clearAndSetSemantics {}
                                 ) {
                                     Text(
                                         text = ch.toString(),

@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +31,7 @@ import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
+import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
 import com.accessibleplex.tv.ui.screens.DetailScreen
@@ -39,6 +41,7 @@ import com.accessibleplex.tv.ui.screens.InvitesScreen
 import com.accessibleplex.tv.ui.screens.LoginScreen
 import com.accessibleplex.tv.ui.screens.PlayerScreen
 import com.accessibleplex.tv.ui.screens.SettingsScreen
+import com.accessibleplex.tv.ui.screens.UpdateAvailableDialog
 import com.accessibleplex.tv.ui.theme.PlexPalette
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -49,14 +52,23 @@ fun TvMainScaffold(
     playerState: com.accessibleplex.tv.playback.PlayerUiState,
     continuousAiAdActive: Boolean
 ) {
+    if (state.route != TvRoute.PLAYER && state.showUpdateDialog) {
+        state.availableUpdate?.let { upd ->
+            UpdateAvailableDialog(
+                update = upd,
+                updateProgress = state.updateProgress,
+                statusText = state.updateStatusText,
+                onInstall = { vm.installAvailableUpdate() },
+                onDismiss = { vm.dismissUpdate() }
+            )
+        }
+    }
+
     if (state.route == TvRoute.LOGIN) {
         LoginScreen(
             pin = state.activePin,
             statusMessage = state.statusMessage,
             isLoading = state.isLoading,
-            availableUpdate = state.availableUpdate,
-            onInstallUpdate = { vm.installAvailableUpdate() },
-            onDismissUpdate = { vm.dismissUpdate() },
             onReadCodeSlowly = { vm.readPinCodeSlowly() },
             onSpeakCharacter = { idx, ch -> vm.speakSinglePinCharacter(idx, ch) },
             onRequestNewCode = { vm.startPlexPinLogin() }
@@ -100,28 +112,32 @@ fun TvMainScaffold(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 )
 
-                NavigationDrawerItem(
+                AccessibleDrawerItem(
+                    label = "Home",
+                    glyph = "⌂",
                     selected = state.route == TvRoute.HOME,
-                    onClick = { vm.openHome() },
-                    leadingContent = { DecorativeNavIcon("⌂") }
-                ) { Text("Home") }
+                    onClick = { vm.openHome() }
+                )
 
-                NavigationDrawerItem(
+                AccessibleDrawerItem(
+                    label = "Search",
+                    glyph = "⌕",
                     selected = state.route == TvRoute.SEARCH,
-                    onClick = { vm.openSearch() },
-                    leadingContent = { DecorativeNavIcon("⌕") }
-                ) { Text("Search") }
+                    onClick = { vm.openSearch() }
+                )
 
                 val invitesLabel = if (state.pendingInvites.isNotEmpty()) {
                     "Invites (${state.pendingInvites.size})"
                 } else "Invites"
-                NavigationDrawerItem(
+                AccessibleDrawerItem(
+                    label = invitesLabel,
+                    glyph = "✉",
                     selected = state.route == TvRoute.INVITES,
-                    onClick = { vm.openInvites() },
-                    leadingContent = { DecorativeNavIcon("✉") }
-                ) { Text(invitesLabel) }
+                    onClick = { vm.openInvites() }
+                )
 
-                state.servers.filter { it.isReachable }.forEach { server ->
+                val reachableServers = state.servers.filter { it.isReachable }
+                reachableServers.forEach { server ->
                     Spacer(Modifier.height(6.dp))
                     Text(
                         server.name,
@@ -133,47 +149,27 @@ fun TvMainScaffold(
                         modifier = Modifier.padding(horizontal = 10.dp)
                     )
                     server.libraries.forEach { lib ->
-                        NavigationDrawerItem(
+                        val libLabel = if (reachableServers.size > 1) "${lib.title}, ${server.name}" else lib.title
+                        AccessibleDrawerItem(
+                            label = libLabel,
+                            glyph = "▸",
                             selected = state.route == TvRoute.LIBRARY && state.selectedLibrary?.key == lib.key && state.selectedLibrary.server.clientIdentifier == server.clientIdentifier,
-                            onClick = { vm.openLibrary(lib) },
-                            leadingContent = { DecorativeNavIcon("▸") }
-                        ) { Text(lib.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            onClick = { vm.openLibrary(lib) }
+                        )
                     }
                 }
 
                 Spacer(Modifier.height(8.dp))
-                NavigationDrawerItem(
+                AccessibleDrawerItem(
+                    label = "Settings",
+                    glyph = "⚙",
                     selected = state.route == TvRoute.SETTINGS,
-                    onClick = { vm.openSettings() },
-                    leadingContent = { DecorativeNavIcon("⚙") }
-                ) { Text("Settings") }
+                    onClick = { vm.openSettings() }
+                )
             }
         }
     ) {
         Column(modifier = Modifier.fillMaxSize().background(PlexPalette.BgPrimary)) {
-            // Optional update banner when a newer SHA-256 verified APK is live on GitHub Releases
-            state.availableUpdate?.let { upd ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(PlexPalette.BgElevated)
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Update available: Accessible Plex TV v${upd.version}",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = PlexPalette.FocusGold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { vm.installAvailableUpdate() }) { Text("Install Update") }
-                        Button(onClick = { vm.dismissUpdate() }) { Text("Later") }
-                    }
-                }
-            }
-
             Box(modifier = Modifier.weight(1f)) {
                 when (state.route) {
                     TvRoute.HOME -> HomeScreen(
@@ -266,7 +262,27 @@ fun TvMainScaffold(
     }
 }
 
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun DecorativeNavIcon(glyph: String) {
-    Text(glyph, modifier = Modifier.clearAndSetSemantics {})
+private fun NavigationDrawerScope.AccessibleDrawerItem(
+    label: String,
+    glyph: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    NavigationDrawerItem(
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.semantics { contentDescription = label },
+        leadingContent = {
+            Text(glyph, modifier = Modifier.clearAndSetSemantics {})
+        }
+    ) {
+        Text(
+            text = label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {}
+        )
+    }
 }

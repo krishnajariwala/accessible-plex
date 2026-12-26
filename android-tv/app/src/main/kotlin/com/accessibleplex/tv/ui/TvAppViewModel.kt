@@ -73,6 +73,7 @@ data class TvUiState(
     val settings: TvAppSettings = TvAppSettings(),
     val passthroughStatus: PassthroughStatus = PassthroughStatus(emptyList(), false, false, false, 2),
     val availableUpdate: TvUpdateInfo? = null,
+    val showUpdateDialog: Boolean = false,
     val updateProgress: Int = -1,
     val updateStatusText: String = "",
     val geminiKeySet: Boolean = false,
@@ -579,10 +580,14 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         availableUpdate = info,
+                        showUpdateDialog = true,
                         updateStatusText = "Update available: v${info.version}"
                     )
                 }
-                announce("Accessible Plex TV update ${info.version} is available", EarconCue.UPDATE_AVAILABLE)
+                announce(
+                    "Update version ${info.version} is available. Focus is on Install Update. Press Select to install, or Right for Later.",
+                    EarconCue.UPDATE_AVAILABLE
+                )
             }
         }
     }
@@ -591,6 +596,7 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
         val update = _uiState.value.availableUpdate ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(updateProgress = 0, updateStatusText = "Downloading & verifying SHA-256...") }
+            announce("Downloading update version ${update.version}...", EarconCue.OPTION_CHANGED)
             runCatching {
                 updateService.downloadVerifyAndPromptInstall(update) { pct ->
                     _uiState.update { it.copy(updateProgress = pct, updateStatusText = "Downloading: $pct%") }
@@ -612,7 +618,8 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissUpdate() {
-        _uiState.update { it.copy(availableUpdate = null, updateProgress = -1) }
+        _uiState.update { it.copy(showUpdateDialog = false, updateProgress = -1) }
+        announce("Update dismissed. You can install it anytime from Settings.", EarconCue.NAVIGATE_BACK)
     }
 
     fun signOut() {

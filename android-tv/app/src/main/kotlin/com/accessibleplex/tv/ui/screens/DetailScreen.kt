@@ -27,10 +27,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -192,14 +191,13 @@ fun DetailScreen(
                         onClick = { onOpenChild(child) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clearAndSetSemantics {
-                                role = Role.Button
+                            .semantics(mergeDescendants = true) {
                                 contentDescription = child.accessibleSummary(announceAd)
                             }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(14.dp)
+                            modifier = Modifier.padding(14.dp).clearAndSetSemantics {}
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(child.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = PlexPalette.TextPrimary)
