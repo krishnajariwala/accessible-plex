@@ -235,6 +235,10 @@ data class PlexMediaItem(
     val index: Int = 0,
     val thumbPath: String = "",
     val artPath: String = "",
+    val studio: String = "",
+    val genres: List<String> = emptyList(),
+    val directors: List<String> = emptyList(),
+    val cast: List<String> = emptyList(),
     val server: PlexServer,
     val versions: List<PlexMediaVersion> = emptyList(),
     val markers: List<PlexMarker> = emptyList(),
@@ -294,6 +298,29 @@ data class PlexMediaItem(
         }
         if (server.name.isNotBlank()) parts += "on ${server.name}"
         return parts.joinToString(", ")
+    }
+
+    fun fullInformationText(announceAd: Boolean): String {
+        val parts = mutableListOf(displayTitle)
+        if (tagline.isNotBlank()) parts += tagline
+        if (year > 0 && type != "episode") parts += year.toString()
+        if (contentRating.isNotBlank()) parts += "Rated $contentRating"
+        val runtime = formatDuration(durationMs)
+        if (runtime.isNotBlank()) parts += "Runtime $runtime"
+        if (studio.isNotBlank()) parts += "Studio $studio"
+        if (genres.isNotEmpty()) parts += "Genres: ${genres.joinToString(", ")}"
+        if (directors.isNotEmpty()) parts += "Directed by ${directors.joinToString(", ")}"
+        if (cast.isNotEmpty()) parts += "Starring ${cast.joinToString(", ")}"
+        if (resolutionBadge.isNotBlank()) parts += resolutionBadge
+        if (audioBadge.isNotBlank()) parts += audioBadge
+        if (announceAd && hasAudioDescription) parts += "Audio Description available"
+        when {
+            isInProgress -> parts += "$progressPercent percent watched"
+            isWatched -> parts += "Watched"
+        }
+        if (server.name.isNotBlank()) parts += "on ${server.name}"
+        parts += summary.ifBlank { "No summary available." }
+        return parts.joinToString(". ")
     }
 
     companion object {

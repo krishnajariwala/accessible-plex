@@ -112,4 +112,26 @@ class AiVisionAndSecurityTest {
             viewModel.contains("EarconCue.UPDATE_AVAILABLE")
         )
     }
+
+    @Test
+    fun detailScreenIsFullScreen_andPlayerFocusesPlayPause() {
+        val scaffold = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/TvMainScaffold.kt").readText()
+        val detailIdx = scaffold.indexOf("if (state.route == TvRoute.DETAIL)")
+        val drawerIdx = scaffold.indexOf("NavigationDrawer(")
+        assertTrue("TvMainScaffold.kt must render TvRoute.DETAIL full-screen before NavigationDrawer", detailIdx in 0 until drawerIdx)
+
+        val detail = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/screens/DetailScreen.kt").readText()
+        assertTrue("DetailScreen must set paneTitle", detail.contains("paneTitle"))
+        assertTrue("DetailScreen must include Play From Start", detail.contains("Play From Start"))
+        assertTrue("DetailScreen must wire onCycleAudio", detail.contains("onCycleAudio"))
+        assertTrue("DetailScreen must wire onCycleSubtitle", detail.contains("onCycleSubtitle"))
+        assertTrue("DetailScreen must expose fullInformationText", detail.contains("fullInformationText"))
+
+        val player = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/screens/PlayerScreen.kt").readText()
+        assertTrue("PlayerScreen must set paneTitle", player.contains("paneTitle"))
+        assertTrue("PlayerScreen must request focus on Play/Pause", player.contains("pauseBtnFocus.requestFocus()"))
+        assertTrue("PlayerScreen must label Resume playback", player.contains("Resume playback"))
+        assertTrue("PlayerScreen must label Pause playback", player.contains("Pause playback"))
+        assertTrue("PlayerScreen controls row must be horizontally scrollable", player.contains("horizontalScroll"))
+    }
 }

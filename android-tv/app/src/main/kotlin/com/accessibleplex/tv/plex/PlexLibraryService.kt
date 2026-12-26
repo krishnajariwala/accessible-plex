@@ -219,6 +219,10 @@ class PlexLibraryService(private val clientId: String) {
             index = o["index"]?.jsonPrimitive?.intOrNull ?: 0,
             thumbPath = o["thumb"]?.jsonPrimitive?.content ?: "",
             artPath = o["art"]?.jsonPrimitive?.content ?: "",
+            studio = o["studio"]?.jsonPrimitive?.content ?: "",
+            genres = o["Genre"]?.jsonArray?.mapNotNull { it.jsonObject["tag"]?.jsonPrimitive?.content }?.take(5).orEmpty(),
+            directors = o["Director"]?.jsonArray?.mapNotNull { it.jsonObject["tag"]?.jsonPrimitive?.content }?.take(3).orEmpty(),
+            cast = o["Role"]?.jsonArray?.mapNotNull { it.jsonObject["tag"]?.jsonPrimitive?.content }?.take(6).orEmpty(),
             server = server,
             versions = versions,
             markers = markers

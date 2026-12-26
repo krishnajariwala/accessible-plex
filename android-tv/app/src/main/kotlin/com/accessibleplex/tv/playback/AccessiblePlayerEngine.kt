@@ -28,6 +28,7 @@ import com.accessibleplex.tv.data.PlexMarker
 import com.accessibleplex.tv.data.PlexMediaItem
 import com.accessibleplex.tv.data.PlexPart
 import com.accessibleplex.tv.data.PlexServer
+import com.accessibleplex.tv.data.PlexStream
 import com.accessibleplex.tv.data.TvAppSettings
 import com.accessibleplex.tv.plex.PlexHttp
 import com.accessibleplex.tv.plex.PlexLibraryService
@@ -86,6 +87,9 @@ class AccessiblePlayerEngine(
     private var currentItem: PlexMediaItem? = null
     private var currentSettings: TvAppSettings = TvAppSettings()
     private var activeUsePassthrough: Boolean = true
+    private var pendingAudioPref: PlexStream? = null
+    private var pendingSubtitlePref: PlexStream? = null
+    private var appliedInitialTrackPrefs: Boolean = false
     private var lastTimelineMs: Long = 0L
     private var lastAnnouncedMarkerKey: String? = null
     private var userStopped: Boolean = false
@@ -106,13 +110,18 @@ class AccessiblePlayerEngine(
         part: PlexPart,
         settings: TvAppSettings,
         startOffsetMs: Long = 0L,
-        preferPassthrough: Boolean = settings.enablePassthrough
+        preferPassthrough: Boolean = settings.enablePassthrough,
+        preferredAudio: PlexStream? = null,
+        preferredSubtitle: PlexStream? = null
     ) {
         releasePlayer()
         currentServer = server
         currentItem = item
         currentSettings = settings
         activeUsePassthrough = preferPassthrough
+        pendingAudioPref = preferredAudio
+        pendingSubtitlePref = preferredSubtitle
+        appliedInitialTrackPrefs = false
         userStopped = false
         lastAnnouncedMarkerKey = null
         lastTimelineMs = 0L
@@ -188,7 +197,16 @@ class AccessiblePlayerEngine(
         val part = item.bestVersion?.parts?.firstOrNull() ?: return
         val pos = exoPlayer?.currentPosition ?: _state.value.positionMs
         if (activeUsePassthrough == usePassthrough) return
-        startPlayback(server, item, part, currentSettings, startOffsetMs = pos, preferPassthrough = usePassthrough)
+        startPlayback(
+            server = server,
+            item = item,
+            part = part,
+            settings = currentSettings,
+            startOffsetMs = pos,
+            preferPassthrough = usePassthrough,
+            preferredAudio = pendingAudioPref,
+            preferredSubtitle = pendingSubtitlePref
+        )
     }
 
     fun togglePause() {
@@ -408,6 +426,50 @@ class AccessiblePlayerEngine(
             subtitleTracks = subList,
             activeAudioLabel = activeAudio.ifBlank { _state.value.activeAudioLabel }
         )
+
+        if (!appliedInitialTrackPrefs && (audioList.isNotEmpty() || subList.isNotEmpty())) {
+            appliedInitialTrackPrefs = true
+            pendingAudioPref?.let { pref ->
+                if (audioList.isNotEmpty()) {
+                    val match = audioList.firstOrNull { track ->
+                        track.isAudioDescription == pref.isAudioDescription &&
+                            pref.language.isNotBlank() &&
+                            track.label.contains(pref.language, ignoreCase = true) &&
+                            pref.shortAudioBadge.isNotBlank() &&
+                            track.label.contains(pref.shortAudioBadge, ignoreCase = true)
+                    } ?: audioList.firstOrNull { track ->
+                        track.isAudioDescription == pref.isAudioDescription &&
+                            pref.language.isNotBlank() &&
+                            track.label.contains(pref.language, ignoreCase = true)
+                    } ?: audioList.firstOrNull { track ->
+                        track.isAudioDescription == pref.isAudioDescription &&
+                            (pref.shortAudioBadge.isNotBlank() && track.label.contains(pref.shortAudioBadge, ignoreCase = true))
+                    } ?: audioList.firstOrNull { track ->
+                        track.isAudioDescription == pref.isAudioDescription
+                    }
+                    if (match != null && !match.isSelected) {
+                        selectAudioTrack(match)
+                    }
+                }
+            }
+            pendingSubtitlePref?.let { subPref ->
+                if (subPref.id == -1) {
+                    selectSubtitleTrack(null)
+                } else if (subList.isNotEmpty()) {
+                    val match = subList.firstOrNull { track ->
+                        subPref.language.isNotBlank() &&
+                            track.label.contains(subPref.language, ignoreCase = true) &&
+                            (subPref.displayTitle.isBlank() || track.label.contains(subPref.displayTitle, ignoreCase = true))
+                    } ?: subList.firstOrNull { track ->
+                        subPref.language.isNotBlank() &&
+                            track.label.contains(subPref.language, ignoreCase = true)
+                    }
+                    if (match != null && !match.isSelected) {
+                        selectSubtitleTrack(match)
+                    }
+                }
+            }
+        }
     }
 
     private fun buildAudioLabel(fmt: Format, isAd: Boolean): String {

@@ -119,6 +119,8 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
     private var pinReadCount: Int = 0
     private var previousRouteBeforeDetail: TvRoute = TvRoute.HOME
     private var previousRouteBeforeSettings: TvRoute = TvRoute.HOME
+    private val detailBackStack = ArrayDeque<Triple<PlexMediaItem, List<PlexMediaItem>, List<PlexMediaItem>>>()
+    private var currentDetailSiblings: List<PlexMediaItem> = emptyList()
     private var playQueue: List<PlexMediaItem> = emptyList()
     private var playQueueIndex: Int = -1
 
@@ -347,13 +349,30 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openDetail(item: PlexMediaItem) {
+    fun openDetail(item: PlexMediaItem, siblings: List<PlexMediaItem> = emptyList()) {
         earconManager.play(EarconCue.NAVIGATE_OPEN)
         val prev = _uiState.value.route
-        if (prev != TvRoute.DETAIL && prev != TvRoute.PLAYER) previousRouteBeforeDetail = prev
+        val currentItem = _uiState.value.detailItem
+        if (prev == TvRoute.DETAIL && currentItem != null && currentItem.ratingKey != item.ratingKey) {
+            detailBackStack.addLast(Triple(currentItem, _uiState.value.detailChildren, currentDetailSiblings))
+        } else if (prev != TvRoute.DETAIL && prev != TvRoute.PLAYER) {
+            previousRouteBeforeDetail = prev
+            detailBackStack.clear()
+        }
+        currentDetailSiblings = siblings
+
+        _uiState.update {
+            it.copy(
+                route = TvRoute.DETAIL,
+                isLoading = true,
+                detailItem = item,
+                detailChildren = emptyList(),
+                detailSelectedAudio = null,
+                detailSelectedSub = null
+            )
+        }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, detailItem = item, detailChildren = emptyList()) }
             val full = libraryService.getFullMetadata(item.server, item.ratingKey) ?: item
             val children = if (full.isContainer) libraryService.getChildren(full.server, full.ratingKey) else emptyList()
             val ver = full.bestVersion
@@ -385,6 +404,36 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun cycleDetailAudioTrack() {
+        val tracks = _uiState.value.detailItem?.bestVersion?.audioStreams.orEmpty()
+        if (tracks.isEmpty()) return
+        val curId = _uiState.value.detailSelectedAudio?.id
+        val curIdx = tracks.indexOfFirst { it.id == curId }.coerceAtLeast(0)
+        val next = tracks[(curIdx + 1) % tracks.size]
+        _uiState.update { it.copy(detailSelectedAudio = next) }
+        announce("Audio track set to ${next.friendlyLabel}", EarconCue.OPTION_CHANGED)
+    }
+
+    fun cycleDetailSubtitleTrack() {
+        val subs = listOf(PlexStream.OffSubtitle) + _uiState.value.detailItem?.bestVersion?.subtitleStreams.orEmpty()
+        val curId = _uiState.value.detailSelectedSub?.id ?: -1
+        val curIdx = subs.indexOfFirst { it.id == curId }.coerceAtLeast(0)
+        val next = subs[(curIdx + 1) % subs.size]
+        _uiState.update { it.copy(detailSelectedSub = next) }
+        announce("Subtitles set to ${next.friendlyLabel}", EarconCue.OPTION_CHANGED)
+    }
+
+    fun onPlaybackPauseToggled(paused: Boolean, positionMs: Long) {
+        if (paused) {
+            announce(
+                "Paused at ${PlexMediaItem.formatTime(positionMs)}. Focus is on Resume playback.",
+                EarconCue.PLAYBACK_PAUSE
+            )
+        } else {
+            announce("Playing", EarconCue.PLAYBACK_START)
+        }
+    }
+
     fun playItem(item: PlexMediaItem, resume: Boolean = true, siblings: List<PlexMediaItem> = emptyList()) {
         viewModelScope.launch {
             val full = if (item.versions.isEmpty()) {
@@ -402,11 +451,17 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return@launch
             }
-            if (siblings.isNotEmpty()) {
-                playQueue = siblings
-                playQueueIndex = siblings.indexOfFirst { it.ratingKey == full.ratingKey }
+            val effectiveSiblings = when {
+                siblings.isNotEmpty() -> siblings
+                currentDetailSiblings.isNotEmpty() && currentDetailSiblings.any { it.ratingKey == full.ratingKey } -> currentDetailSiblings
+                else -> emptyList()
+            }
+            if (effectiveSiblings.isNotEmpty()) {
+                playQueue = effectiveSiblings
+                playQueueIndex = effectiveSiblings.indexOfFirst { it.ratingKey == full.ratingKey }
             }
             val offset = if (resume) full.viewOffsetMs else 0L
+            val isActiveDetail = full.ratingKey == _uiState.value.detailItem?.ratingKey
             earconManager.play(EarconCue.PLAYBACK_START)
             _uiState.update { it.copy(route = TvRoute.PLAYER, detailItem = full) }
             playerEngine.startPlayback(
@@ -414,7 +469,9 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
                 item = full,
                 part = part,
                 settings = _uiState.value.settings,
-                startOffsetMs = offset
+                startOffsetMs = offset,
+                preferredAudio = if (isActiveDetail) _uiState.value.detailSelectedAudio else null,
+                preferredSubtitle = if (isActiveDetail) _uiState.value.detailSelectedSub else null
             )
             if (_uiState.value.settings.enableContinuousAiAd && !full.hasAudioDescription) {
                 adEngine.toggleContinuousAd()
@@ -511,7 +568,30 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
         earconManager.play(EarconCue.NAVIGATE_BACK)
         when (_uiState.value.route) {
             TvRoute.PLAYER -> stopPlayback()
-            TvRoute.DETAIL -> _uiState.update { it.copy(route = previousRouteBeforeDetail) }
+            TvRoute.DETAIL -> {
+                if (detailBackStack.isNotEmpty()) {
+                    val (prevItem, prevChildren, prevSiblings) = detailBackStack.removeLast()
+                    currentDetailSiblings = prevSiblings
+                    val ver = prevItem.bestVersion
+                    val audioTracks = ver?.audioStreams.orEmpty()
+                    val pickedAudio = audioTracks.firstOrNull { it.isTrueHd && it.isDolbyAtmos }
+                        ?: audioTracks.firstOrNull { it.isDolbyAtmos }
+                        ?: audioTracks.firstOrNull { it.selected }
+                        ?: audioTracks.firstOrNull()
+                    val pickedSub = ver?.subtitleStreams?.firstOrNull { it.selected } ?: PlexStream.OffSubtitle
+                    _uiState.update {
+                        it.copy(
+                            route = TvRoute.DETAIL,
+                            detailItem = prevItem,
+                            detailChildren = prevChildren,
+                            detailSelectedAudio = pickedAudio,
+                            detailSelectedSub = pickedSub
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(route = previousRouteBeforeDetail) }
+                }
+            }
             TvRoute.SETTINGS -> _uiState.update { it.copy(route = previousRouteBeforeSettings) }
             else -> _uiState.update { it.copy(route = TvRoute.HOME) }
         }

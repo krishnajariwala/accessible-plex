@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Button
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.NavigationDrawer
@@ -85,9 +84,45 @@ fun TvMainScaffold(
             statusMessage = state.statusMessage,
             onDescribeSceneNow = { vm.adEngine.describeSceneNow() },
             onToggleContinuousAiAd = { vm.adEngine.toggleContinuousAd() },
+            onPauseStateChanged = { paused, pos -> vm.onPlaybackPauseToggled(paused, pos) },
             onStop = { vm.stopPlayback() }
         )
         return
+    }
+
+    if (state.route == TvRoute.DETAIL) {
+        state.detailItem?.let { item ->
+            DetailScreen(
+                item = item,
+                children = state.detailChildren,
+                selectedAudio = state.detailSelectedAudio,
+                selectedSubtitle = state.detailSelectedSub,
+                settings = state.settings,
+                announceAd = state.settings.announceAdWhileBrowsing,
+                libraryService = vm.libraryService,
+                onPlay = { media, resume -> vm.playItem(media, resume) },
+                onToggleWatched = { vm.toggleWatched(it) },
+                onCycleAudio = { vm.cycleDetailAudioTrack() },
+                onCycleSubtitle = { vm.cycleDetailSubtitleTrack() },
+                onTogglePassthrough = {
+                    val next = !state.settings.enablePassthrough
+                    vm.updateSettings(
+                        { it.copy(enablePassthrough = next) },
+                        if (next) "HDMI Passthrough enabled" else "Decoded PCM Mix Mode enabled"
+                    )
+                },
+                onToggleContinuousAiAd = {
+                    val next = !state.settings.enableContinuousAiAd
+                    vm.updateSettings(
+                        { it.copy(enableContinuousAiAd = next) },
+                        if (next) "Continuous AI Audio Description on" else "Continuous AI Audio Description off"
+                    )
+                },
+                onOpenChild = { child -> vm.openDetail(child, siblings = state.detailChildren) },
+                onBack = { vm.navigateBack() }
+            )
+            return
+        }
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -197,23 +232,6 @@ fun TvMainScaffold(
                         libraryService = vm.libraryService,
                         onItemClick = { vm.openDetail(it) }
                     )
-                    TvRoute.DETAIL -> state.detailItem?.let { item ->
-                        DetailScreen(
-                            item = item,
-                            children = state.detailChildren,
-                            announceAd = state.settings.announceAdWhileBrowsing,
-                            libraryService = vm.libraryService,
-                            onPlay = { media, resume -> vm.playItem(media, resume) },
-                            onToggleWatched = { vm.toggleWatched(it) },
-                            onOpenChild = { child ->
-                                if (child.isVideo || child.isAudio) {
-                                    vm.playItem(child, resume = true, siblings = state.detailChildren)
-                                } else {
-                                    vm.openDetail(child)
-                                }
-                            }
-                        )
-                    }
                     TvRoute.INVITES -> InvitesScreen(
                         pendingInvites = state.pendingInvites,
                         acceptedShares = state.acceptedShares,
@@ -239,6 +257,7 @@ fun TvMainScaffold(
                         onRefreshServers = { vm.refreshServersAndHome() },
                         onSignOut = { vm.signOut() }
                     )
+                    else -> {}
                 }
             }
 

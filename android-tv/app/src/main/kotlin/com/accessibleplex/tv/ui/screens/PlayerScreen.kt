@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,6 +34,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,6 +47,7 @@ import com.accessibleplex.tv.data.PlexMediaItem
 import com.accessibleplex.tv.playback.AccessiblePlayerEngine
 import com.accessibleplex.tv.playback.PlayerUiState
 import com.accessibleplex.tv.ui.theme.PlexPalette
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -54,15 +59,40 @@ fun PlayerScreen(
     statusMessage: String,
     onDescribeSceneNow: () -> Unit,
     onToggleContinuousAiAd: () -> Unit,
+    onPauseStateChanged: (Boolean, Long) -> Unit = { _, _ -> },
     onStop: () -> Unit
 ) {
     var showOverlay by remember { mutableStateOf(true) }
+    var focusPauseTrigger by remember { mutableIntStateOf(0) }
+    var previousPaused by remember { mutableStateOf(false) }
     val surfaceFocus = remember { FocusRequester() }
     val pauseBtnFocus = remember { FocusRequester() }
 
-    LaunchedEffect(showOverlay) {
-        runCatching {
-            if (showOverlay) pauseBtnFocus.requestFocus() else surfaceFocus.requestFocus()
+    LaunchedEffect(showOverlay, focusPauseTrigger) {
+        if (showOverlay) {
+            delay(150L)
+            runCatching { pauseBtnFocus.requestFocus() }
+        } else {
+            runCatching { surfaceFocus.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(playerState.isPaused) {
+        if (playerState.isPaused != previousPaused) {
+            previousPaused = playerState.isPaused
+            if (playerState.isPaused) {
+                showOverlay = true
+                delay(300L) // Wait for HDMI passthrough release so TalkBack PCM audio is active
+                onPauseStateChanged(true, playerState.positionMs)
+                focusPauseTrigger++
+                runCatching { pauseBtnFocus.requestFocus() }
+            } else {
+                onPauseStateChanged(false, playerState.positionMs)
+                if (showOverlay) {
+                    delay(100L)
+                    runCatching { pauseBtnFocus.requestFocus() }
+                }
+            }
         }
     }
 
@@ -74,6 +104,7 @@ fun PlayerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .semantics { paneTitle = "Video Player: $title" }
             .focusRequester(surfaceFocus)
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
@@ -83,6 +114,7 @@ fun PlayerScreen(
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                         playerEngine.togglePause()
                         showOverlay = true
+                        focusPauseTrigger++
                         true
                     }
                     KeyEvent.KEYCODE_MEDIA_PLAY -> {
@@ -92,6 +124,7 @@ fun PlayerScreen(
                     KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                         playerEngine.pause()
                         showOverlay = true
+                        focusPauseTrigger++
                         true
                     }
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
@@ -102,9 +135,13 @@ fun PlayerScreen(
                         playerEngine.seekRelative(-15_000L)
                         true
                     }
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
                         if (!showOverlay) {
                             showOverlay = true
+                            focusPauseTrigger++
                             true
                         } else {
                             false
@@ -210,12 +247,25 @@ fun PlayerScreen(
                     }
 
                     Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        val pauseLabel = if (playerState.isPaused) "Resume playback" else "Pause playback"
                         Button(
                             onClick = { playerEngine.togglePause() },
-                            modifier = Modifier.focusRequester(pauseBtnFocus)
+                            modifier = Modifier
+                                .focusRequester(pauseBtnFocus)
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = pauseLabel
+                                }
                         ) {
-                            Text(if (playerState.isPaused) "Resume" else "Pause")
+                            Text(
+                                if (playerState.isPaused) "Resume" else "Pause",
+                                modifier = Modifier.clearAndSetSemantics {}
+                            )
                         }
                         Button(
                             onClick = { playerEngine.seekRelative(-15_000L) },
@@ -230,33 +280,70 @@ fun PlayerScreen(
                             }
                         ) { Text("+30s", modifier = Modifier.clearAndSetSemantics {}) }
                         if (playerState.activeMarker != null) {
-                            Button(onClick = { playerEngine.skipActiveMarker() }) {
-                                Text(playerState.activeMarker.label)
+                            Button(
+                                onClick = { playerEngine.skipActiveMarker() },
+                                modifier = Modifier.semantics(mergeDescendants = true) {
+                                    contentDescription = playerState.activeMarker.label
+                                }
+                            ) {
+                                Text(playerState.activeMarker.label, modifier = Modifier.clearAndSetSemantics {})
                             }
                         }
-                        Button(onClick = {
-                            val tracks = playerState.audioTracks
-                            if (tracks.size > 1) {
-                                val cur = tracks.indexOfFirst { it.isSelected }.coerceAtLeast(0)
-                                playerEngine.selectAudioTrack(tracks[(cur + 1) % tracks.size])
+                        Button(
+                            onClick = {
+                                val tracks = playerState.audioTracks
+                                if (tracks.size > 1) {
+                                    val cur = tracks.indexOfFirst { it.isSelected }.coerceAtLeast(0)
+                                    playerEngine.selectAudioTrack(tracks[(cur + 1) % tracks.size])
+                                }
+                            },
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = "Switch audio track"
                             }
-                        }) { Text("Audio Track") }
-                        Button(onClick = {
-                            val subs = playerState.subtitleTracks
-                            val cur = subs.indexOfFirst { it.isSelected }
-                            val next = if (cur == -1) subs.firstOrNull() else subs.getOrNull(cur + 1)
-                            playerEngine.selectSubtitleTrack(next)
-                        }) { Text("Subtitles") }
-                        Button(onClick = onDescribeSceneNow) { Text("Describe Scene") }
-                        Button(onClick = onToggleContinuousAiAd) {
-                            Text(if (continuousAiAdActive) "AI AD: On" else "AI AD: Off")
+                        ) { Text("Audio Track", modifier = Modifier.clearAndSetSemantics {}) }
+                        Button(
+                            onClick = {
+                                val subs = playerState.subtitleTracks
+                                val cur = subs.indexOfFirst { it.isSelected }
+                                val next = if (cur == -1) subs.firstOrNull() else subs.getOrNull(cur + 1)
+                                playerEngine.selectSubtitleTrack(next)
+                            },
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = "Switch subtitles"
+                            }
+                        ) { Text("Subtitles", modifier = Modifier.clearAndSetSemantics {}) }
+                        Button(
+                            onClick = onDescribeSceneNow,
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = "Describe current scene with AI"
+                            }
+                        ) { Text("Describe Scene", modifier = Modifier.clearAndSetSemantics {}) }
+                        val aiAdDesc = if (continuousAiAdActive) "Continuous AI Audio Description is On. Press Select to turn off." else "Continuous AI Audio Description is Off. Press Select to turn on."
+                        Button(
+                            onClick = onToggleContinuousAiAd,
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = aiAdDesc
+                            }
+                        ) {
+                            Text(if (continuousAiAdActive) "AI AD: On" else "AI AD: Off", modifier = Modifier.clearAndSetSemantics {})
                         }
-                        Button(onClick = {
-                            playerEngine.switchPassthroughModeInPlace(!playerState.isPassthroughActive)
-                        }) {
-                            Text(if (playerState.isPassthroughActive) "Switch to PCM" else "Enable Passthrough")
+                        val ptDesc = if (playerState.isPassthroughActive) "Switch audio mode to decoded PCM" else "Enable HDMI audio passthrough"
+                        Button(
+                            onClick = {
+                                playerEngine.switchPassthroughModeInPlace(!playerState.isPassthroughActive)
+                            },
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = ptDesc
+                            }
+                        ) {
+                            Text(if (playerState.isPassthroughActive) "Switch to PCM" else "Enable Passthrough", modifier = Modifier.clearAndSetSemantics {})
                         }
-                        Button(onClick = onStop) { Text("Stop") }
+                        Button(
+                            onClick = onStop,
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = "Stop playback and return"
+                            }
+                        ) { Text("Stop", modifier = Modifier.clearAndSetSemantics {}) }
                     }
                 }
             }
