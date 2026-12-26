@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Deep home-theater backdrop -->
+    <path
+        android:fillColor="#0F1117"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Subtle elevated diagonal glow -->
+    <path
+        android:fillColor="#181E2B"
+        android:pathData="M0,180L190,0L320,0L320,180Z" />
+    <!-- Amber accent bottom strip -->
+    <path
+        android:fillColor="#E5A00D"
+        android:pathData="M0,174h320v6h-320z" />
+    <!-- Accessible Plex chevron badge -->
+    <path
+        android:fillColor="#E5A00D"
+        android:pathData="M56,50L86,50L124,90L86,130L56,130L94,90Z" />
+    <!-- Atmos acoustic arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M114,62 A40,40 0 0,1 114,118"
+        android:strokeColor="#FFD04D"
+        android:strokeLineCap="round"
+        android:strokeWidth="6" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M130,50 A56,56 0 0,1 130,130"
+        android:strokeColor="#FFD04D"
+        android:strokeAlpha="0.55"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+    <!-- Minimal geometric wordmark bars representing clean brand mark -->
+    <path
+        android:fillColor="#F4F6FA"
+        android:pathData="M168,72h96v10h-96z" />
+    <path
+        android:fillColor="#E5A00D"
+        android:pathData="M168,94h64v10h-64z" />
+    <path
+        android:fillColor="#A9B4C7"
+        android:pathData="M168,116h80v6h-80z" />
+</vector>

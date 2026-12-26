@@ -22,3 +22,13 @@ settings.json
 crash.log
 *.log
 mpv-input.conf
+
+# Android TV build artifacts, local signing & large bundled assets
+android-tv/.gradle/
+android-tv/**/build/
+android-tv/local.properties
+android-tv/app/libs/*.aar
+android-tv/app/src/main/assets/piper/
+*.jks
+*.keystore
+*.apk
