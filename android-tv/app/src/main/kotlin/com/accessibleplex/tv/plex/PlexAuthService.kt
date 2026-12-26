@@ -20,8 +20,9 @@ class PlexAuthService(private val clientId: String) {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun createPin(): PlexPin = withContext(Dispatchers.IO) {
+        // Use standard /api/v2/pins (without strong=true) so Plex returns a short 4-character plex.tv/link TV code.
         val req = Request.Builder()
-            .url("https://plex.tv/api/v2/pins?strong=true")
+            .url("https://plex.tv/api/v2/pins")
             .withPlexHeaders(clientId)
             .post(FormBody.Builder().build())
             .build()
@@ -32,9 +33,7 @@ class PlexAuthService(private val clientId: String) {
             val obj = json.parseToJsonElement(body).jsonObject
             val id = obj["id"]?.jsonPrimitive?.longOrNull ?: error("Missing PIN id")
             val code = obj["code"]?.jsonPrimitive?.content ?: error("Missing PIN code")
-            val encodedId = URLEncoder.encode(clientId, "UTF-8")
-            val authUrl = "https://app.plex.tv/auth#?clientID=$encodedId&code=$code&context%5Bdevice%5D%5Bproduct%5D=Accessible%20Plex%20TV"
-            PlexPin(id = id, code = code, authUrl = authUrl)
+            PlexPin(id = id, code = code, authUrl = "https://plex.tv/link")
         }
     }
 

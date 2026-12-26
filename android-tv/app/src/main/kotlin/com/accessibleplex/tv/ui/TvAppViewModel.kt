@@ -3,6 +3,7 @@ package com.accessibleplex.tv.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.accessibleplex.tv.BuildConfig
 import com.accessibleplex.tv.ai.AiVisionClient
 import com.accessibleplex.tv.ai.TvAudioDescriptionEngine
 import com.accessibleplex.tv.audio.AudioCapabilityInspector
@@ -23,6 +24,7 @@ import com.accessibleplex.tv.data.TvAppSettings
 import com.accessibleplex.tv.data.TvUpdateInfo
 import com.accessibleplex.tv.playback.AccessiblePlayerEngine
 import com.accessibleplex.tv.playback.PlayerUiState
+import com.accessibleplex.tv.plex.PhoneticCodeFormatter
 import com.accessibleplex.tv.plex.PlexAuthService
 import com.accessibleplex.tv.plex.PlexInviteService
 import com.accessibleplex.tv.plex.PlexLibraryService
@@ -112,6 +114,7 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<TvUiState> = _uiState.asStateFlow()
 
     private var pinPollJob: Job? = null
+    private var pinReadCount: Int = 0
     private var previousRouteBeforeDetail: TvRoute = TvRoute.HOME
     private var previousRouteBeforeSettings: TvRoute = TvRoute.HOME
     private var playQueue: List<PlexMediaItem> = emptyList()
@@ -159,14 +162,16 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoading = true, statusMessage = "Requesting Plex sign-in code...") }
             runCatching { authService.createPin() }
                 .onSuccess { pin ->
+                    val phoneticMsg = PhoneticCodeFormatter.formatFullPhoneticSpoken(pin.code)
                     _uiState.update {
                         it.copy(
                             route = TvRoute.LOGIN,
                             activePin = pin,
                             isLoading = false,
-                            statusMessage = "Go to plex.tv/link on your phone or PC and enter code ${pin.code.toCharArray().joinToString(" ")}"
+                            statusMessage = "Go to plex.tv/link on your phone or computer. $phoneticMsg"
                         )
                     }
+                    readPinCodeSlowly(announceInLiveRegion = false)
                     pinPollJob = viewModelScope.launch {
                         while (isActive) {
                             delay(2500L)
@@ -190,6 +195,42 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update { it.copy(isLoading = false) }
                     announce("Could not start Plex sign-in: ${SecureStore.redactSensitiveText(ex.message)}", EarconCue.ERROR)
                 }
+        }
+    }
+
+    fun readPinCodeSlowly(announceInLiveRegion: Boolean = true) {
+        val code = _uiState.value.activePin?.code?.trim()?.uppercase() ?: return
+        val spoken = PhoneticCodeFormatter.formatFullPhoneticSpoken(code)
+        if (announceInLiveRegion) {
+            pinReadCount++
+            val suffix = if (pinReadCount % 2 == 0) " " else ""
+            _uiState.update { it.copy(statusMessage = "Go to plex.tv/link. $spoken$suffix") }
+        }
+        viewModelScope.launch {
+            ttsManager.stop()
+            val engine = runCatching { AdVoiceEngine.valueOf(_uiState.value.settings.voiceEngine) }
+                .getOrDefault(AdVoiceEngine.PIPER_NEURAL)
+            ttsManager.speak(
+                spoken,
+                preferPiper = engine == AdVoiceEngine.PIPER_NEURAL,
+                speed = 0.82f
+            )
+        }
+    }
+
+    fun speakSinglePinCharacter(index: Int, c: Char) {
+        val code = _uiState.value.activePin?.code?.trim()?.uppercase() ?: return
+        val spoken = PhoneticCodeFormatter.formatCharacterSpoken(index, code.length, c)
+        _uiState.update { it.copy(statusMessage = spoken) }
+        viewModelScope.launch {
+            ttsManager.stop()
+            val engine = runCatching { AdVoiceEngine.valueOf(_uiState.value.settings.voiceEngine) }
+                .getOrDefault(AdVoiceEngine.PIPER_NEURAL)
+            ttsManager.speak(
+                spoken,
+                preferPiper = engine == AdVoiceEngine.PIPER_NEURAL,
+                speed = 0.85f
+            )
         }
     }
 
@@ -524,7 +565,7 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
             val info = runCatching { updateService.checkForUpdate(repo) }.getOrNull()
             if (info == null) {
                 if (!silentIfCurrent) {
-                    _uiState.update { it.copy(updateStatusText = "You're up to date (v1.0.2).") }
+                    _uiState.update { it.copy(updateStatusText = "You're up to date (v${BuildConfig.VERSION_NAME}).") }
                     announce("You're up to date", EarconCue.CONNECTED)
                 }
             } else {

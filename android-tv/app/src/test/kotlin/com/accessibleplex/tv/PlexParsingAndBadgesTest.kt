@@ -3,6 +3,7 @@ package com.accessibleplex.tv
 import com.accessibleplex.tv.data.PlexConnection
 import com.accessibleplex.tv.data.PlexMediaItem
 import com.accessibleplex.tv.data.PlexServer
+import com.accessibleplex.tv.plex.PhoneticCodeFormatter
 import com.accessibleplex.tv.plex.PlexInviteService
 import com.accessibleplex.tv.plex.PlexLibraryService
 import com.accessibleplex.tv.plex.PlexServerService
@@ -134,5 +135,16 @@ class PlexParsingAndBadgesTest {
         assertFalse(url.contains("Token", ignoreCase = true))
         assertTrue(url.contains("ratingKey=42"))
         assertTrue(url.contains("time=12000"))
+    }
+
+    @Test
+    fun phoneticCodeFormatter_spellsLettersAndDigitsClearly() {
+        assertEquals("Character 1 of 4: Q, as in Quebec", PhoneticCodeFormatter.formatCharacterSpoken(0, 4, 'q'))
+        assertEquals("Character 4 of 4: digit Seven", PhoneticCodeFormatter.formatCharacterSpoken(3, 4, '7'))
+        assertEquals(
+            "Your 4-character Plex code is: Q, Quebec. G, Golf. R, Romeo. digit Seven.",
+            PhoneticCodeFormatter.formatFullPhoneticSpoken("QGR7")
+        )
+        assertEquals("Quebec · Golf · Romeo · Seven", PhoneticCodeFormatter.formatInlinePhoneticLabel("qgr7"))
     }
 }

@@ -53,6 +53,11 @@ fun TvMainScaffold(
             pin = state.activePin,
             statusMessage = state.statusMessage,
             isLoading = state.isLoading,
+            availableUpdate = state.availableUpdate,
+            onInstallUpdate = { vm.installAvailableUpdate() },
+            onDismissUpdate = { vm.dismissUpdate() },
+            onReadCodeSlowly = { vm.readPinCodeSlowly() },
+            onSpeakCharacter = { idx, ch -> vm.speakSinglePinCharacter(idx, ch) },
             onRequestNewCode = { vm.startPlexPinLogin() }
         )
         return
