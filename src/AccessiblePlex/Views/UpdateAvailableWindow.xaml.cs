@@ -34,7 +34,7 @@ public partial class UpdateAvailableWindow : Window
 
         Loaded += (_, _) =>
         {
-            _app.EarconService.Play(EarconCue.SkipMarkerAvailable);
+            _app.EarconService.Play(EarconCue.UpdateAvailable);
             _app.AnnouncementService.Announce($"Accessible Plex version {update.Version} is available. You are on version {current}.");
             InstallBtn.Focus();
         };

@@ -28,7 +28,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -215,8 +219,20 @@ fun PlayerScreen(
                         ) {
                             Text(if (playerState.isPaused) "Resume" else "Pause")
                         }
-                        Button(onClick = { playerEngine.seekRelative(-15_000L) }) { Text("-15s") }
-                        Button(onClick = { playerEngine.seekRelative(30_000L) }) { Text("+30s") }
+                        Button(
+                            onClick = { playerEngine.seekRelative(-15_000L) },
+                            modifier = Modifier.clearAndSetSemantics {
+                                role = Role.Button
+                                contentDescription = "Rewind 15 seconds"
+                            }
+                        ) { Text("-15s") }
+                        Button(
+                            onClick = { playerEngine.seekRelative(30_000L) },
+                            modifier = Modifier.clearAndSetSemantics {
+                                role = Role.Button
+                                contentDescription = "Fast forward 30 seconds"
+                            }
+                        ) { Text("+30s") }
                         if (playerState.activeMarker != null) {
                             Button(onClick = { playerEngine.skipActiveMarker() }) {
                                 Text(playerState.activeMarker.label)

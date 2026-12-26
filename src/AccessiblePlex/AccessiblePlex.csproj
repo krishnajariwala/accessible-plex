@@ -9,7 +9,7 @@
     <AssemblyName>AccessiblePlex</AssemblyName>
     <RootNamespace>AccessiblePlex</RootNamespace>
     <Product>Accessible Plex</Product>
-    <Version>1.0.2</Version>
+    <Version>1.0.5</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 

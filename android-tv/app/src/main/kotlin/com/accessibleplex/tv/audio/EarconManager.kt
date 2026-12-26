@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import com.accessibleplex.tv.R
+import java.util.Collections
 
 enum class EarconCue(val resId: Int) {
     APP_STARTUP(R.raw.earcon_app_startup),
@@ -20,6 +21,7 @@ enum class EarconCue(val resId: Int) {
     PLAYBACK_PAUSE(R.raw.earcon_playback_pause),
     PLAYBACK_STOP(R.raw.earcon_playback_stop),
     SKIP_MARKER_AVAILABLE(R.raw.earcon_skip_marker_available),
+    UPDATE_AVAILABLE(R.raw.earcon_update_available),
     SEARCH_COMPLETE(R.raw.earcon_search_complete),
     ERROR(R.raw.earcon_error)
 }
@@ -27,6 +29,8 @@ enum class EarconCue(val resId: Int) {
 class EarconManager(private val context: Context) {
     private val soundPool: SoundPool
     private val loadedIds = mutableMapOf<EarconCue, Int>()
+    private val loadedSampleIds = Collections.synchronizedSet(mutableSetOf<Int>())
+    private val pendingPlays = Collections.synchronizedMap(mutableMapOf<Int, Float>())
     private var startupPlayer: MediaPlayer? = null
 
     @Volatile var enabled: Boolean = true
@@ -41,6 +45,15 @@ class EarconManager(private val context: Context) {
             .setMaxStreams(4)
             .setAudioAttributes(attrs)
             .build()
+
+        soundPool.setOnLoadCompleteListener { pool, sampleId, status ->
+            if (status == 0) {
+                loadedSampleIds.add(sampleId)
+                pendingPlays.remove(sampleId)?.let { v ->
+                    runCatching { pool.play(sampleId, v, v, 1, 0, 1.0f) }
+                }
+            }
+        }
 
         EarconCue.entries.forEach { cue ->
             if (cue != EarconCue.APP_STARTUP) {
@@ -70,8 +83,12 @@ class EarconManager(private val context: Context) {
         }
 
         val id = loadedIds[cue] ?: return
-        runCatching {
-            soundPool.play(id, vol, vol, 1, 0, 1.0f)
+        if (loadedSampleIds.contains(id)) {
+            runCatching {
+                soundPool.play(id, vol, vol, 1, 0, 1.0f)
+            }
+        } else {
+            pendingPlays[id] = vol
         }
     }
 

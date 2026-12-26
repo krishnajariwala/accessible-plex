@@ -55,4 +55,50 @@ class AiVisionAndSecurityTest {
         assertTrue("Piper ONNX must include model_type metadata for sherpa-onnx", text.contains("model_type"))
         assertTrue("Piper ONNX must include n_speakers metadata for sherpa-onnx", text.contains("n_speakers"))
     }
+
+    @Test
+    fun navigationDrawerIcons_areHiddenFromTalkBack() {
+        val scaffold = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/TvMainScaffold.kt")
+        assertTrue("TvMainScaffold.kt must exist", scaffold.exists())
+        val content = scaffold.readText()
+        assertTrue("TvMainScaffold.kt must define/use DecorativeNavIcon", content.contains("DecorativeNavIcon"))
+        assertTrue("TvMainScaffold.kt must use clearAndSetSemantics", content.contains("clearAndSetSemantics"))
+        assertFalse(
+            "Navigation drawer icons must not use bare leadingContent = { Text(...) }",
+            content.contains("leadingContent = { Text(")
+        )
+    }
+
+    @Test
+    fun updateAvailableEarcon_existsAndIsWiredToUpdateCheck() {
+        val wav = java.io.File("src/main/res/raw/earcon_update_available.wav")
+        assertTrue("earcon_update_available.wav must exist", wav.exists())
+        val bytes = wav.readBytes()
+        assertTrue("earcon_update_available.wav must be > 40,000 bytes", bytes.size > 40_000)
+
+        val riff = String(bytes, 0, 4, Charsets.US_ASCII)
+        val wave = String(bytes, 8, 4, Charsets.US_ASCII)
+        val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val channels = bb.getShort(22).toInt()
+        val sampleRate = bb.getInt(24)
+        val bitsPerSample = bb.getShort(34).toInt()
+
+        assertEquals("RIFF", riff)
+        assertEquals("WAVE", wave)
+        assertEquals(2, channels)
+        assertEquals(44_100, sampleRate)
+        assertEquals(16, bitsPerSample)
+
+        val earconManager = java.io.File("src/main/kotlin/com/accessibleplex/tv/audio/EarconManager.kt").readText()
+        assertTrue(
+            "EarconManager.kt must define UPDATE_AVAILABLE(R.raw.earcon_update_available)",
+            earconManager.contains("UPDATE_AVAILABLE(R.raw.earcon_update_available)")
+        )
+
+        val viewModel = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/TvAppViewModel.kt").readText()
+        assertTrue(
+            "TvAppViewModel.kt must use EarconCue.UPDATE_AVAILABLE",
+            viewModel.contains("EarconCue.UPDATE_AVAILABLE")
+        )
+    }
 }

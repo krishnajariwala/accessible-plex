@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -102,13 +103,13 @@ fun TvMainScaffold(
                 NavigationDrawerItem(
                     selected = state.route == TvRoute.HOME,
                     onClick = { vm.openHome() },
-                    leadingContent = { Text("⌂") }
+                    leadingContent = { DecorativeNavIcon("⌂") }
                 ) { Text("Home") }
 
                 NavigationDrawerItem(
                     selected = state.route == TvRoute.SEARCH,
                     onClick = { vm.openSearch() },
-                    leadingContent = { Text("⌕") }
+                    leadingContent = { DecorativeNavIcon("⌕") }
                 ) { Text("Search") }
 
                 val invitesLabel = if (state.pendingInvites.isNotEmpty()) {
@@ -117,7 +118,7 @@ fun TvMainScaffold(
                 NavigationDrawerItem(
                     selected = state.route == TvRoute.INVITES,
                     onClick = { vm.openInvites() },
-                    leadingContent = { Text("✉") }
+                    leadingContent = { DecorativeNavIcon("✉") }
                 ) { Text(invitesLabel) }
 
                 state.servers.filter { it.isReachable }.forEach { server ->
@@ -135,7 +136,7 @@ fun TvMainScaffold(
                         NavigationDrawerItem(
                             selected = state.route == TvRoute.LIBRARY && state.selectedLibrary?.key == lib.key && state.selectedLibrary.server.clientIdentifier == server.clientIdentifier,
                             onClick = { vm.openLibrary(lib) },
-                            leadingContent = { Text("▸") }
+                            leadingContent = { DecorativeNavIcon("▸") }
                         ) { Text(lib.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
@@ -144,7 +145,7 @@ fun TvMainScaffold(
                 NavigationDrawerItem(
                     selected = state.route == TvRoute.SETTINGS,
                     onClick = { vm.openSettings() },
-                    leadingContent = { Text("⚙") }
+                    leadingContent = { DecorativeNavIcon("⚙") }
                 ) { Text("Settings") }
             }
         }
@@ -242,7 +243,6 @@ fun TvMainScaffold(
                         onRefreshServers = { vm.refreshServersAndHome() },
                         onSignOut = { vm.signOut() }
                     )
-                    else -> {}
                 }
             }
 
@@ -264,4 +264,9 @@ fun TvMainScaffold(
             }
         }
     }
+}
+
+@Composable
+private fun DecorativeNavIcon(glyph: String) {
+    Text(glyph, modifier = Modifier.clearAndSetSemantics {})
 }

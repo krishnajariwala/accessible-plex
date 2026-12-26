@@ -21,8 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -128,7 +131,8 @@ fun LoginScreen(
                                 colors = CardDefaults.colors(containerColor = PlexPalette.BgCard),
                                 modifier = Modifier
                                     .width(126.dp)
-                                    .semantics(mergeDescendants = true) {
+                                    .clearAndSetSemantics {
+                                        role = Role.Button
                                         contentDescription = "$spokenDesc. Press Select to hear again."
                                     }
                             ) {

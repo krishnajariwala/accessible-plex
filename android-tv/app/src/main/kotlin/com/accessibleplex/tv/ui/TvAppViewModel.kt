@@ -113,6 +113,7 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(TvUiState())
     val uiState: StateFlow<TvUiState> = _uiState.asStateFlow()
 
+    private val startedAtMs: Long = System.currentTimeMillis()
     private var pinPollJob: Job? = null
     private var pinReadCount: Int = 0
     private var previousRouteBeforeDetail: TvRoute = TvRoute.HOME
@@ -571,13 +572,17 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
                     announce("You're up to date", EarconCue.CONNECTED)
                 }
             } else {
+                if (silentIfCurrent) {
+                    val remaining = 3000L - (System.currentTimeMillis() - startedAtMs)
+                    if (remaining > 0) delay(remaining)
+                }
                 _uiState.update {
                     it.copy(
                         availableUpdate = info,
                         updateStatusText = "Update available: v${info.version}"
                     )
                 }
-                announce("Accessible Plex TV update ${info.version} is available", EarconCue.SKIP_MARKER_AVAILABLE)
+                announce("Accessible Plex TV update ${info.version} is available", EarconCue.UPDATE_AVAILABLE)
             }
         }
     }

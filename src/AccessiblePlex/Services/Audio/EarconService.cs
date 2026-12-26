@@ -21,6 +21,7 @@ public enum EarconCue
     PlaybackPause,
     PlaybackStop,
     SkipMarkerAvailable,
+    UpdateAvailable,
     SearchComplete,
     Error
 }
@@ -142,6 +143,12 @@ public sealed class EarconService
             EarconCue.SkipMarkerAvailable => MixSequence(
                 (880.00, 0.00, 0.10, 0.32),
                 (1174.66, 0.10, 0.16, 0.36)),
+
+            EarconCue.UpdateAvailable => MixSequence(
+                (659.25, 0.00, 0.14, 0.34),
+                (830.61, 0.14, 0.16, 0.36),
+                (987.77, 0.28, 0.24, 0.38),
+                (1318.51, 0.28, 0.22, 0.24)),
 
             EarconCue.SearchComplete => MixSequence(
                 (783.99, 0.00, 0.12, 0.30),

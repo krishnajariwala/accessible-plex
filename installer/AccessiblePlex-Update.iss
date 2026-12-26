@@ -1,5 +1,5 @@
 #define MyAppName "Accessible Plex"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.0.5"
 #define MyAppPublisher "Accessible Plex"
 #define MyAppExeName "AccessiblePlex.exe"
 
