@@ -57,11 +57,31 @@ public sealed class EarconService
             : string.Empty);
 
         var wavBytes = GetOrBuildWav(cue);
-        Task.Run(() => PlayWavBytes(wavBytes, deviceId, (float)volume));
+        Task.Run(() => PlayWavBytes(wavBytes, deviceId, (float)volume, allowConcurrent: cue == EarconCue.AppStartup));
+    }
+
+    public bool UsesEmbeddedAsset(EarconCue cue)
+    {
+        var resName = $"AccessiblePlex.Assets.Earcons.{cue}.wav";
+        return typeof(EarconService).Assembly.GetManifestResourceInfo(resName) is not null;
     }
 
     public byte[] GetOrBuildWav(EarconCue cue)
-        => _wavCache.GetOrAdd(cue, BuildCueWav);
+        => _wavCache.GetOrAdd(cue, c => LoadEmbeddedWav(c) ?? BuildCueWav(c));
+
+    private static byte[]? LoadEmbeddedWav(EarconCue cue)
+    {
+        var resName = $"AccessiblePlex.Assets.Earcons.{cue}.wav";
+        using var stream = typeof(EarconService).Assembly.GetManifestResourceStream(resName);
+        if (stream is null)
+        {
+            return null;
+        }
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        var bytes = ms.ToArray();
+        return bytes.Length > 44 ? bytes : null;
+    }
 
     private static byte[] BuildCueWav(EarconCue cue)
     {
@@ -211,28 +231,38 @@ public sealed class EarconService
         return ms.ToArray();
     }
 
-    private void PlayWavBytes(byte[] wavBytes, string? deviceId, float volume)
+    private void PlayWavBytes(byte[] wavBytes, string? deviceId, float volume, bool allowConcurrent)
     {
         try
         {
+            if (allowConcurrent)
+            {
+                PlayWavCore(wavBytes, deviceId, volume);
+                return;
+            }
             lock (_playLock)
             {
-                using var ms = new MemoryStream(wavBytes);
-                using var reader = new WaveFileReader(ms);
-                var volumeProvider = new VolumeSampleProviderWrapper(reader.ToSampleProvider(), volume);
-
-                using var output = CreateWasapiOutput(deviceId);
-                using var done = new ManualResetEventSlim(false);
-                output.PlaybackStopped += (_, _) => done.Set();
-                output.Init(volumeProvider);
-                output.Play();
-                done.Wait(TimeSpan.FromSeconds(2));
+                PlayWavCore(wavBytes, deviceId, volume);
             }
         }
         catch
         {
             // Never crash the app if an audio endpoint is locked in exclusive mode or unplugged.
         }
+    }
+
+    private static void PlayWavCore(byte[] wavBytes, string? deviceId, float volume)
+    {
+        using var ms = new MemoryStream(wavBytes);
+        using var reader = new WaveFileReader(ms);
+        var volumeProvider = new VolumeSampleProviderWrapper(reader.ToSampleProvider(), volume);
+
+        using var output = CreateWasapiOutput(deviceId);
+        using var done = new ManualResetEventSlim(false);
+        output.PlaybackStopped += (_, _) => done.Set();
+        output.Init(volumeProvider);
+        output.Play();
+        done.Wait(TimeSpan.FromSeconds(8));
     }
 
     internal static WasapiOut CreateWasapiOutput(string? deviceId)

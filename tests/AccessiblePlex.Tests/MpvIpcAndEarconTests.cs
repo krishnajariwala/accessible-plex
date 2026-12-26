@@ -79,12 +79,38 @@ public sealed class MpvIpcAndEarconTests
 
             foreach (var cue in Enum.GetValues<EarconCue>())
             {
+                Assert.True(earcons.UsesEmbeddedAsset(cue), $"Cue {cue} should use embedded ElevenLabs WAV.");
                 var wav = earcons.GetOrBuildWav(cue);
                 Assert.True(wav.Length > 44, $"Cue {cue} WAV too short.");
                 Assert.Equal("RIFF", Encoding.ASCII.GetString(wav, 0, 4));
                 Assert.Equal("WAVE", Encoding.ASCII.GetString(wav, 8, 4));
                 Assert.Equal("fmt ", Encoding.ASCII.GetString(wav, 12, 4));
                 Assert.Equal("data", Encoding.ASCII.GetString(wav, 36, 4));
+
+                // Verify 2-channel 44.1 kHz 16-bit TRUE stereo (L != R)
+                Assert.Equal(2, BitConverter.ToInt16(wav, 22));
+                Assert.Equal(44100, BitConverter.ToInt32(wav, 24));
+                Assert.Equal(16, BitConverter.ToInt16(wav, 34));
+
+                var hasStereoDiff = false;
+                for (var offset = 44; offset + 3 < wav.Length; offset += 4)
+                {
+                    var left = BitConverter.ToInt16(wav, offset);
+                    var right = BitConverter.ToInt16(wav, offset + 2);
+                    if (left != right)
+                    {
+                        hasStereoDiff = true;
+                        break;
+                    }
+                }
+                Assert.True(hasStereoDiff, $"Cue {cue} must contain genuine stereo L/R separation.");
+
+                if (cue == EarconCue.AppStartup)
+                {
+                    var dataBytes = BitConverter.ToInt32(wav, 40);
+                    var durationSec = dataBytes / (44100.0 * 2 * 2);
+                    Assert.True(durationSec >= 1.5, $"AppStartup should be a movie-like intro (>=1.5s), got {durationSec:0.00}s.");
+                }
             }
         }
         finally
