@@ -15,6 +15,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -61,6 +62,7 @@ data class PlayerUiState(
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
+    val videoAspectRatio: Float = 16f / 9f,
     val activeAudioLabel: String = "",
     val isPassthroughActive: Boolean = false,
     val audioReleasedForPause: Boolean = false,
@@ -211,21 +213,25 @@ class AccessiblePlayerEngine(
 
     fun togglePause() {
         val exo = exoPlayer ?: return
-        if (exo.isPlaying) {
-            exo.pause()
+        if (exo.playWhenReady) {
+            pause()
         } else {
-            restoreAudioAfterPause()
-            exo.play()
+            resume()
         }
     }
 
     fun pause() {
-        exoPlayer?.pause()
+        val exo = exoPlayer ?: return
+        exo.pause()
+        _state.value = _state.value.copy(isPlaying = true, isPaused = true)
+        releaseAudioForPause()
     }
 
     fun resume() {
+        val exo = exoPlayer ?: return
         restoreAudioAfterPause()
-        exoPlayer?.play()
+        exo.play()
+        _state.value = _state.value.copy(isPlaying = true, isPaused = false)
     }
 
     fun seekRelative(deltaMs: Long) {
@@ -362,7 +368,7 @@ class AccessiblePlayerEngine(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val exo = exoPlayer ?: return
-            val paused = !isPlaying && exo.playbackState == Player.STATE_READY && !exo.playWhenReady
+            val paused = !exo.playWhenReady
             _state.value = _state.value.copy(isPlaying = true, isPaused = paused)
             if (paused) {
                 releaseAudioForPause()
@@ -383,6 +389,15 @@ class AccessiblePlayerEngine(
 
         override fun onTracksChanged(tracks: Tracks) {
             refreshTracks(tracks)
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (videoSize.width > 0 && videoSize.height > 0) {
+                val ratio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+                if (ratio.isFinite() && ratio > 0.1f) {
+                    _state.value = _state.value.copy(videoAspectRatio = ratio)
+                }
+            }
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {

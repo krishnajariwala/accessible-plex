@@ -1,9 +1,12 @@
 package com.accessibleplex.tv.ui.screens
 
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.SurfaceView
+import android.view.View
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,13 +36,17 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
@@ -49,6 +56,7 @@ import com.accessibleplex.tv.playback.PlayerUiState
 import com.accessibleplex.tv.ui.theme.PlexPalette
 import kotlinx.coroutines.delay
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun PlayerScreen(
@@ -64,6 +72,7 @@ fun PlayerScreen(
 ) {
     var showOverlay by remember { mutableStateOf(true) }
     var focusPauseTrigger by remember { mutableIntStateOf(0) }
+    var lastInteractionTick by remember { mutableIntStateOf(0) }
     var previousPaused by remember { mutableStateOf(false) }
     val surfaceFocus = remember { FocusRequester() }
     val pauseBtnFocus = remember { FocusRequester() }
@@ -74,6 +83,15 @@ fun PlayerScreen(
             runCatching { pauseBtnFocus.requestFocus() }
         } else {
             runCatching { surfaceFocus.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(showOverlay, playerState.isPaused, lastInteractionTick) {
+        if (showOverlay && !playerState.isPaused) {
+            delay(5000L)
+            if (!playerState.isPaused) {
+                showOverlay = false
+            }
         }
     }
 
@@ -100,21 +118,32 @@ fun PlayerScreen(
         onDispose { playerEngine.attachSurfaceView(null) }
     }
 
+    val modeLabel = when {
+        playerState.audioReleasedForPause -> "HDMI Released (TalkBack Ready)"
+        playerState.isPassthroughActive -> "Passthrough Active"
+        else -> "Decoded PCM (Mix Mode)"
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .semantics { paneTitle = "Video Player: $title" }
-            .focusRequester(surfaceFocus)
-            .focusable()
+            .semantics {
+                paneTitle = "Video Player: $title"
+                isTraversalGroup = true
+            }
             .onPreviewKeyEvent { keyEvent ->
                 val native = keyEvent.nativeKeyEvent
                 if (native.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                if (showOverlay) {
+                    lastInteractionTick++
+                }
                 when (native.keyCode) {
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                         playerEngine.togglePause()
                         showOverlay = true
                         focusPauseTrigger++
+                        lastInteractionTick++
                         true
                     }
                     KeyEvent.KEYCODE_MEDIA_PLAY -> {
@@ -125,6 +154,7 @@ fun PlayerScreen(
                         playerEngine.pause()
                         showOverlay = true
                         focusPauseTrigger++
+                        lastInteractionTick++
                         true
                     }
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
@@ -137,11 +167,24 @@ fun PlayerScreen(
                     }
                     KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    KeyEvent.KEYCODE_SPACE -> {
+                        if (!showOverlay) {
+                            playerEngine.togglePause()
+                            showOverlay = true
+                            focusPauseTrigger++
+                            lastInteractionTick++
+                            true
+                        } else {
+                            false
+                        }
+                    }
                     KeyEvent.KEYCODE_DPAD_UP,
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
                         if (!showOverlay) {
                             showOverlay = true
                             focusPauseTrigger++
+                            lastInteractionTick++
                             true
                         } else {
                             false
@@ -174,15 +217,71 @@ fun PlayerScreen(
     ) {
         AndroidView(
             factory = { ctx ->
-                SurfaceView(ctx).also { sv ->
-                    sv.keepScreenOn = true
-                    playerEngine.attachSurfaceView(sv)
+                val root = FrameLayout(ctx).apply {
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
+                val arFrame = AspectRatioFrameLayout(ctx).apply {
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setAspectRatio(playerState.videoAspectRatio)
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                val sv = SurfaceView(ctx).apply {
+                    keepScreenOn = true
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                arFrame.addView(
+                    sv,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        Gravity.CENTER
+                    )
+                )
+                root.addView(
+                    arFrame,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        Gravity.CENTER
+                    )
+                )
+                root.tag = arFrame
+                playerEngine.attachSurfaceView(sv)
+                root
+            },
+            update = { root ->
+                (root.tag as? AspectRatioFrameLayout)?.setAspectRatio(playerState.videoAspectRatio)
             },
             modifier = Modifier.fillMaxSize()
         )
 
-        if (showOverlay) {
+        if (!showOverlay) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRequester(surfaceFocus)
+                    .clickable {
+                        playerEngine.togglePause()
+                        showOverlay = true
+                        focusPauseTrigger++
+                        lastInteractionTick++
+                    }
+                    .semantics {
+                        contentDescription = if (playerState.isPaused) {
+                            "Resume playback, $title"
+                        } else {
+                            "Pause playback, $title"
+                        }
+                    }
+            )
+        } else {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -191,59 +290,56 @@ fun PlayerScreen(
                     .padding(horizontal = 32.dp, vertical = 20.dp)
             ) {
                 Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = title,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PlexPalette.TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        val modeLabel = when {
-                            playerState.audioReleasedForPause -> "HDMI Released (TalkBack Ready)"
-                            playerState.isPassthroughActive -> "Passthrough Active"
-                            else -> "Decoded PCM (Mix Mode)"
+                    // Decorative visual header silenced so TalkBack lands straight on Play/Pause
+                    Column(modifier = Modifier.clearAndSetSemantics {}) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PlexPalette.TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PillBadge(modeLabel, Color(0x33E5A00D), PlexPalette.FocusGold)
+                            if (playerState.activeAudioLabel.isNotBlank()) {
+                                PillBadge(playerState.activeAudioLabel, PlexPalette.BgCard, PlexPalette.TextPrimary)
+                            }
                         }
-                        PillBadge(modeLabel, Color(0x33E5A00D), PlexPalette.FocusGold)
-                        if (playerState.activeAudioLabel.isNotBlank()) {
-                            PillBadge(playerState.activeAudioLabel, PlexPalette.BgCard, PlexPalette.TextPrimary)
-                        }
-                    }
 
-                    Spacer(Modifier.height(6.dp))
-                    val progressFraction = if (playerState.durationMs > 0) {
-                        (playerState.positionMs.toFloat() / playerState.durationMs).coerceIn(0f, 1f)
-                    } else 0f
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .background(PlexPalette.BgCard, RoundedCornerShape(3.dp))
-                    ) {
+                        Spacer(Modifier.height(6.dp))
+                        val progressFraction = if (playerState.durationMs > 0) {
+                            (playerState.positionMs.toFloat() / playerState.durationMs).coerceIn(0f, 1f)
+                        } else 0f
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(progressFraction)
+                                .fillMaxWidth()
                                 .height(6.dp)
-                                .background(PlexPalette.AccentAmber, RoundedCornerShape(3.dp))
-                        )
-                    }
+                                .background(PlexPalette.BgCard, RoundedCornerShape(3.dp))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progressFraction)
+                                    .height(6.dp)
+                                    .background(PlexPalette.AccentAmber, RoundedCornerShape(3.dp))
+                            )
+                        }
 
-                    Spacer(Modifier.height(6.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            text = "${PlexMediaItem.formatTime(playerState.positionMs)} / ${PlexMediaItem.formatTime(playerState.durationMs)}",
-                            fontSize = 14.sp,
-                            color = PlexPalette.TextSecondary
-                        )
-                        Text(
-                            text = statusMessage,
-                            fontSize = 13.sp,
-                            color = PlexPalette.FocusGold,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                text = "${PlexMediaItem.formatTime(playerState.positionMs)} / ${PlexMediaItem.formatTime(playerState.durationMs)}",
+                                fontSize = 14.sp,
+                                color = PlexPalette.TextSecondary
+                            )
+                            Text(
+                                text = statusMessage,
+                                fontSize = 13.sp,
+                                color = PlexPalette.FocusGold
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(14.dp))
@@ -253,12 +349,17 @@ fun PlayerScreen(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
                     ) {
-                        val pauseLabel = if (playerState.isPaused) "Resume playback" else "Pause playback"
+                        val pauseLabel = if (playerState.isPaused) {
+                            "Resume playback, $title, at ${PlexMediaItem.formatTime(playerState.positionMs)}"
+                        } else {
+                            "Pause playback, $title"
+                        }
                         Button(
                             onClick = { playerEngine.togglePause() },
                             modifier = Modifier
                                 .focusRequester(pauseBtnFocus)
                                 .semantics(mergeDescendants = true) {
+                                    traversalIndex = -10f
                                     contentDescription = pauseLabel
                                 }
                         ) {
@@ -338,6 +439,18 @@ fun PlayerScreen(
                         ) {
                             Text(if (playerState.isPassthroughActive) "Switch to PCM" else "Enable Passthrough", modifier = Modifier.clearAndSetSemantics {})
                         }
+                        val infoParts = listOf(
+                            title,
+                            "${PlexMediaItem.formatTime(playerState.positionMs)} of ${PlexMediaItem.formatTime(playerState.durationMs)}",
+                            modeLabel,
+                            playerState.activeAudioLabel
+                        ).filter { it.isNotBlank() }.joinToString(", ")
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = "Info and Time: $infoParts"
+                            }
+                        ) { Text("Info & Time", modifier = Modifier.clearAndSetSemantics {}) }
                         Button(
                             onClick = onStop,
                             modifier = Modifier.semantics(mergeDescendants = true) {
@@ -345,6 +458,20 @@ fun PlayerScreen(
                             }
                         ) { Text("Stop", modifier = Modifier.clearAndSetSemantics {}) }
                     }
+
+                    // Live region placed after controls so it speaks status changes without grabbing initial focus
+                    Text(
+                        text = statusMessage,
+                        fontSize = 1.sp,
+                        color = Color.Transparent,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .height(1.dp)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                traversalIndex = 100f
+                            }
+                    )
                 }
             }
         }

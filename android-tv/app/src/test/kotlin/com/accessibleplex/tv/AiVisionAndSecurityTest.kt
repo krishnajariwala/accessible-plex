@@ -133,5 +133,18 @@ class AiVisionAndSecurityTest {
         assertTrue("PlayerScreen must label Resume playback", player.contains("Resume playback"))
         assertTrue("PlayerScreen must label Pause playback", player.contains("Pause playback"))
         assertTrue("PlayerScreen controls row must be horizontally scrollable", player.contains("horizontalScroll"))
+        assertTrue("PlayerScreen must hide SurfaceView from accessibility", player.contains("IMPORTANT_FOR_ACCESSIBILITY_NO"))
+        assertTrue("PlayerScreen root Box must be a traversal group", player.contains("isTraversalGroup = true"))
+        assertTrue("PlayerScreen Play/Pause button must sort first in traversal", player.contains("traversalIndex = -10f"))
+        assertFalse("PlayerScreen root Box must not call .focusable()", player.contains(".focusable()"))
+
+        val engine = java.io.File("src/main/kotlin/com/accessibleplex/tv/playback/AccessiblePlayerEngine.kt").readText()
+        assertTrue("AccessiblePlayerEngine.togglePause must check exo.playWhenReady", engine.contains("if (exo.playWhenReady)"))
+        assertTrue("AccessiblePlayerEngine.onIsPlayingChanged must derive paused from !exo.playWhenReady", engine.contains("val paused = !exo.playWhenReady"))
+        assertTrue("PlayerScreen must use AspectRatioFrameLayout", player.contains("AspectRatioFrameLayout"))
+        assertTrue("PlayerScreen must use RESIZE_MODE_FIT", player.contains("RESIZE_MODE_FIT"))
+        assertTrue("PlayerScreen must auto-hide controls after 5s while playing", player.contains("delay(5000L)"))
+        assertTrue("AccessiblePlayerEngine must handle onVideoSizeChanged", engine.contains("onVideoSizeChanged"))
+        assertTrue("AccessiblePlayerEngine must expose videoAspectRatio", engine.contains("videoAspectRatio"))
     }
 }
