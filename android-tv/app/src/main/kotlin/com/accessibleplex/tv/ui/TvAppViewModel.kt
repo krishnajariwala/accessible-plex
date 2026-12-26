@@ -173,7 +173,9 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     readPinCodeSlowly(announceInLiveRegion = false)
                     pinPollJob = viewModelScope.launch {
-                        while (isActive) {
+                        val startedAt = System.currentTimeMillis()
+                        val maxPollMs = 15 * 60 * 1000L
+                        while (isActive && System.currentTimeMillis() - startedAt < maxPollMs) {
                             delay(2500L)
                             val token = runCatching { authService.pollPin(pin.id) }.getOrNull()
                             if (!token.isNullOrBlank()) {
@@ -186,8 +188,11 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                                 announce("Signed in as ${secureStore.username}", EarconCue.SIGNED_IN)
                                 refreshServersAndHome()
-                                break
+                                return@launch
                             }
+                        }
+                        if (isActive) {
+                            announce("Sign-in code expired. Select Get New Code to generate another.", EarconCue.ERROR)
                         }
                     }
                 }
@@ -208,11 +213,10 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             ttsManager.stop()
-            val engine = runCatching { AdVoiceEngine.valueOf(_uiState.value.settings.voiceEngine) }
-                .getOrDefault(AdVoiceEngine.PIPER_NEURAL)
+            // Use instant Android built-in TTS on the sign-in screen (no heavy ONNX init during login).
             ttsManager.speak(
                 spoken,
-                preferPiper = engine == AdVoiceEngine.PIPER_NEURAL,
+                preferPiper = false,
                 speed = 0.82f
             )
         }
@@ -224,11 +228,9 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(statusMessage = spoken) }
         viewModelScope.launch {
             ttsManager.stop()
-            val engine = runCatching { AdVoiceEngine.valueOf(_uiState.value.settings.voiceEngine) }
-                .getOrDefault(AdVoiceEngine.PIPER_NEURAL)
             ttsManager.speak(
                 spoken,
-                preferPiper = engine == AdVoiceEngine.PIPER_NEURAL,
+                preferPiper = false,
                 speed = 0.85f
             )
         }

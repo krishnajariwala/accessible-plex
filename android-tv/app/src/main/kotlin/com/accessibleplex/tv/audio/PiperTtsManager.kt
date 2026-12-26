@@ -10,11 +10,13 @@ import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -22,6 +24,7 @@ import kotlin.coroutines.resume
 
 class PiperTtsManager(private val context: Context) {
     private val initMutex = Mutex()
+    private val androidTtsMutex = Mutex()
     private var offlineTts: OfflineTts? = null
     private var androidTts: TextToSpeech? = null
     private var androidTtsReady: Boolean = false
@@ -32,14 +35,23 @@ class PiperTtsManager(private val context: Context) {
     suspend fun ensureInitialized(): Boolean = initMutex.withLock {
         if (offlineTts != null) return@withLock true
         withContext(Dispatchers.IO) {
-            runCatching {
-                val baseDir = File(context.filesDir, "piper")
+            try {
+                // Remove legacy unpatched v1.0.2/v1.0.3 model directory if present
+                val legacyDir = File(context.filesDir, "piper")
+                if (legacyDir.exists()) {
+                    runCatching { legacyDir.deleteRecursively() }
+                }
+
+                val baseDir = File(context.filesDir, "piper_v2")
+                val marker = File(baseDir, ".ready_v2")
                 val modelFile = File(baseDir, "en_US-lessac-medium.onnx")
                 val tokensFile = File(baseDir, "tokens.txt")
                 val espeakDir = File(baseDir, "espeak-ng-data")
 
-                if (!modelFile.exists() || !tokensFile.exists() || !espeakDir.exists()) {
+                if (!marker.exists() || !modelFile.exists() || !tokensFile.exists() || !espeakDir.exists()) {
+                    if (baseDir.exists()) baseDir.deleteRecursively()
                     copyAssetTree("piper", baseDir)
+                    marker.writeText("ok")
                 }
 
                 val vits = OfflineTtsVitsModelConfig().apply {
@@ -63,8 +75,7 @@ class PiperTtsManager(private val context: Context) {
                 }
                 offlineTts = OfflineTts(assetManager = null, config = ttsCfg)
                 true
-            }.getOrElse {
-                ensureAndroidTts()
+            } catch (_: Throwable) {
                 false
             }
         }
@@ -74,17 +85,19 @@ class PiperTtsManager(private val context: Context) {
         if (text.isBlank()) return
         if (preferPiper && ensureInitialized()) {
             val played = withContext(Dispatchers.IO) {
-                runCatching {
-                    val engine = offlineTts ?: return@runCatching false
+                try {
+                    val engine = offlineTts ?: return@withContext false
                     val audio = engine.generate(text = text, sid = 0, speed = speed.coerceIn(0.6f, 1.8f))
-                    if (audio.samples.isEmpty()) return@runCatching false
+                    if (audio.samples.isEmpty()) return@withContext false
                     playFloatPcmBlocking(audio.samples, audio.sampleRate)
                     true
-                }.getOrDefault(false)
+                } catch (_: Throwable) {
+                    false
+                }
             }
             if (played) return
         }
-        speakAndroidFallback(text)
+        speakAndroidFallback(text, speed)
     }
 
     fun stop() {
@@ -148,37 +161,51 @@ class PiperTtsManager(private val context: Context) {
         }
     }
 
-    private fun ensureAndroidTts() {
-        if (androidTts != null) return
-        androidTts = TextToSpeech(context) { status ->
-            androidTtsReady = status == TextToSpeech.SUCCESS
-            if (androidTtsReady) {
-                androidTts?.language = Locale.US
+    private suspend fun ensureAndroidTtsReady(): Boolean = androidTtsMutex.withLock {
+        if (androidTtsReady && androidTts != null) return@withLock true
+        withContext(Dispatchers.Main) {
+            val deferred = CompletableDeferred<Boolean>()
+            runCatching {
+                androidTts?.shutdown()
+                androidTts = TextToSpeech(context.applicationContext) { status ->
+                    val ok = status == TextToSpeech.SUCCESS
+                    androidTtsReady = ok
+                    if (ok) {
+                        runCatching { androidTts?.language = Locale.US }
+                    }
+                    if (!deferred.isCompleted) deferred.complete(ok)
+                }
+            }.onFailure {
+                androidTtsReady = false
+                if (!deferred.isCompleted) deferred.complete(false)
             }
+            withTimeoutOrNull(4_000L) { deferred.await() } ?: false
         }
     }
 
-    private suspend fun speakAndroidFallback(text: String) {
-        ensureAndroidTts()
-        if (!androidTtsReady) return
-        suspendCancellableCoroutine { cont ->
-            val id = UUID.randomUUID().toString()
-            val engine = androidTts ?: run {
-                cont.resume(Unit)
-                return@suspendCancellableCoroutine
+    private suspend fun speakAndroidFallback(text: String, speed: Float = 1.0f) {
+        if (!ensureAndroidTtsReady()) return
+        withContext(Dispatchers.Main) {
+            suspendCancellableCoroutine { cont ->
+                val id = UUID.randomUUID().toString()
+                val engine = androidTts ?: run {
+                    if (cont.isActive) cont.resume(Unit)
+                    return@suspendCancellableCoroutine
+                }
+                engine.setSpeechRate(speed.coerceIn(0.6f, 1.8f))
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        if (utteranceId == id && cont.isActive) cont.resume(Unit)
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        if (utteranceId == id && cont.isActive) cont.resume(Unit)
+                    }
+                })
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+                cont.invokeOnCancellation { runCatching { engine.stop() } }
             }
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) {
-                    if (utteranceId == id && cont.isActive) cont.resume(Unit)
-                }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    if (utteranceId == id && cont.isActive) cont.resume(Unit)
-                }
-            })
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
-            cont.invokeOnCancellation { runCatching { engine.stop() } }
         }
     }
 
