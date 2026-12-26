@@ -24,7 +24,9 @@
                        FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" />
         </StackPanel>
 
-        <TabControl Grid.Row="1" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderSubtleBrush}">
+        <TabControl x:Name="InvitesTabs" Grid.Row="1" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderSubtleBrush}"
+                    AutomationProperties.Name="Server invites and sharing categories"
+                    PreviewKeyDown="OnInvitesTabsPreviewKeyDown">
             <!-- Tab 1: Incoming Pending Invites -->
             <TabItem Header="_Incoming Invites">
                 <DockPanel Margin="14">
@@ -69,7 +71,7 @@
 
             <!-- Tab 2: Invite Others to Your Server -->
             <TabItem Header="I_nvite to My Server">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Padding="14">
                     <StackPanel>
                         <TextBlock Text="You don't have any owned Plex servers connected on this account. To invite someone, sign into the account that owns the server."
                                    TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12"
@@ -107,7 +109,7 @@
 
             <!-- Tab 3: Sent Pending & Active Shares -->
             <TabItem Header="_Sent &amp; Active Shares">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Padding="14">
                     <StackPanel>
                         <TextBlock Text="Sent Pending Invites:" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"
                                    AutomationProperties.HeadingLevel="Level2" />

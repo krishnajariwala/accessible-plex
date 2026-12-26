@@ -1,6 +1,7 @@
 <Window x:Class="AccessiblePlex.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:AccessiblePlex.Views"
         Title="Accessible Plex"
         Width="1320" Height="840"
         MinWidth="920" MinHeight="620"
@@ -122,7 +123,8 @@
                               Visibility="{Binding IsShowingBrowse, Converter={StaticResource BoolToVis}}" />
                     <Button Content="Toggle _View" Command="{Binding ToggleViewModeCommand}"
                             Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"
-                            AutomationProperties.Name="Toggle Poster Grid or Compact List view" />
+                            AutomationProperties.Name="Toggle Poster Grid or Compact List view"
+                            Visibility="{Binding IsShowingBrowse, Converter={StaticResource BoolToVis}}" />
                     <Button Content="_Back" Command="{Binding GoBackCommand}"
                             Style="{StaticResource SecondaryButton}"
                             Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}}" />
@@ -517,6 +519,10 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+
+            <!-- INLINE SETTINGS VIEW -->
+            <views:SettingsView x:Name="InlineSettingsView" Grid.Row="3"
+                                Visibility="{Binding IsShowingSettings, Converter={StaticResource BoolToVis}}" />
         </Grid>
 
         <!-- PANE 3: Sleek Now Playing & Playback Controls Bar (Alt+3) -->

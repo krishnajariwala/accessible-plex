@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using AccessiblePlex.Helpers;
 using AccessiblePlex.Services.Audio;
 using AccessiblePlex.ViewModels;
@@ -21,17 +23,7 @@ public partial class MainWindow : Window
 
         _app.AnnouncementService.AttachLiveRegion(StatusLiveRegion);
 
-        _vm.FocusContentPaneRequested += () =>
-        {
-            if (_vm.IsShowingDetail)
-            {
-                DetailPlayButton.Focus();
-            }
-            else
-            {
-                ContentList.Focus();
-            }
-        };
+        _vm.FocusContentPaneRequested += FocusActiveContentPane;
         _vm.FocusSearchBoxRequested += () =>
         {
             Dispatcher.BeginInvoke(() =>
@@ -97,29 +89,83 @@ public partial class MainWindow : Window
         NavTree.Focus();
     }
 
-    private async void OpenSettingsWindow()
+    private void FocusActiveContentPane()
     {
-        var win = new SettingsWindow(_app) { Owner = this };
-        win.ShowDialog();
-        _vm.RefreshDisplaySettings();
-        if (win.ShouldRunWizard)
+        if (_vm.IsShowingSettings)
         {
-            OpenSetupWizard();
+            InlineSettingsView.FocusInitialTab();
+        }
+        else if (_vm.IsShowingDetail)
+        {
+            DetailPlayButton.Focus();
+        }
+        else
+        {
+            ContentList.Focus();
+        }
+    }
+
+    private void OpenInlineSettings()
+    {
+        if (_vm.IsShowingSettings)
+        {
+            InlineSettingsView.FocusInitialTab();
+            _app.AnnouncementService.Announce("Settings");
             return;
         }
-        if (win.ShouldSignOut)
+
+        var settingsVm = new SettingsViewModel(_app);
+        settingsVm.CloseRequested += () => _vm.CloseInlineSettings();
+        settingsVm.RefreshServersRequested += async () =>
         {
-            OpenSetupWizard();
-            return;
-        }
-        if (win.ShouldRefreshServers)
-        {
+            _vm.CloseInlineSettings(focusContent: false);
             var creds = _app.CredentialStore.Load();
             if (creds is not null && !string.IsNullOrWhiteSpace(creds.AuthToken))
             {
                 await _vm.DiscoverServersAndLoadHomeAsync(creds.AuthToken);
             }
+        };
+        settingsVm.SignOutRequested += () =>
+        {
+            _vm.CloseInlineSettings(focusContent: false);
+            OpenSetupWizard();
+        };
+        settingsVm.RunSetupWizardRequested += () =>
+        {
+            _vm.CloseInlineSettings(focusContent: false);
+            OpenSetupWizard();
+        };
+        settingsVm.UpdateFoundRequested += update =>
+        {
+            var dlg = new UpdateAvailableWindow(_app, update) { Owner = this };
+            dlg.ShowDialog();
+        };
+
+        InlineSettingsView.Bind(settingsVm);
+        _vm.OpenInlineSettings();
+        _app.AnnouncementService.Announce("Settings. Audio and Atmos tab selected.", EarconCue.NavigateOpen);
+        _ = Dispatcher.BeginInvoke(() => InlineSettingsView.FocusInitialTab());
+        _ = settingsVm.LoadMpvDevicesAsync();
+    }
+
+    private static bool IsInsideOpenComboBox(DependencyObject? element)
+    {
+        while (element is not null)
+        {
+            if (element is ComboBox cb && cb.IsDropDownOpen)
+            {
+                return true;
+            }
+            if (element is Visual || element is System.Windows.Media.Media3D.Visual3D)
+            {
+                element = VisualTreeHelper.GetParent(element) ?? LogicalTreeHelper.GetParent(element);
+            }
+            else
+            {
+                element = LogicalTreeHelper.GetParent(element);
+            }
         }
+        return false;
     }
 
     private async void OpenInvitesWindow()
@@ -208,7 +254,7 @@ public partial class MainWindow : Window
         }
         if (node.Kind == NavNodeKind.Settings)
         {
-            OpenSettingsWindow();
+            OpenInlineSettings();
             return;
         }
         if (node.Kind == NavNodeKind.SwitchUser)
@@ -291,7 +337,7 @@ public partial class MainWindow : Window
     {
         var mods = Keyboard.Modifiers;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        var typingInBox = Keyboard.FocusedElement is System.Windows.Controls.TextBox;
+        var typingInBox = Keyboard.FocusedElement is System.Windows.Controls.TextBox or System.Windows.Controls.PasswordBox;
 
         // Global pane shortcuts
         if (mods == ModifierKeys.Alt && key == Key.D1)
@@ -303,7 +349,7 @@ public partial class MainWindow : Window
         }
         if (mods == ModifierKeys.Alt && key == Key.D2)
         {
-            if (_vm.IsShowingDetail) DetailPlayButton.Focus(); else ContentList.Focus();
+            FocusActiveContentPane();
             _app.EarconService.Play(EarconCue.PaneSwitch);
             e.Handled = true;
             return;
@@ -319,7 +365,7 @@ public partial class MainWindow : Window
         {
             if (NavTree.IsKeyboardFocusWithin)
             {
-                if (_vm.IsShowingDetail) DetailPlayButton.Focus(); else ContentList.Focus();
+                FocusActiveContentPane();
             }
             else if (_vm.IsMediaPlaying && !NowPlayingBar.IsKeyboardFocusWithin && mods == ModifierKeys.None)
             {
@@ -360,7 +406,7 @@ public partial class MainWindow : Window
         }
         if (mods == ModifierKeys.Control && key == Key.OemComma)
         {
-            OpenSettingsWindow();
+            OpenInlineSettings();
             e.Handled = true;
             return;
         }
@@ -402,7 +448,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (mods == ModifierKeys.Alt && key == Key.V)
+        if (mods == ModifierKeys.Alt && key == Key.V && !_vm.IsShowingSettings)
         {
             _vm.ToggleViewMode();
             e.Handled = true;
@@ -415,9 +461,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Escape: stop playback if focused inside NowPlayingBar, else go back
+        // Escape: close open ComboBox dropdown first, stop playback if inside NowPlayingBar, else go back
         if (key == Key.Escape && !typingInBox)
         {
+            if (IsInsideOpenComboBox(Keyboard.FocusedElement as DependencyObject))
+            {
+                return;
+            }
             if (NowPlayingBar.IsKeyboardFocusWithin && _vm.IsMediaPlaying)
             {
                 await _vm.StopPlaybackAsync();
@@ -432,40 +482,41 @@ public partial class MainWindow : Window
             }
         }
 
-        // Active Playback Hotkeys (when not typing in search box)
+        // Active Playback Hotkeys (when not typing in search/password box)
         if (_vm.IsMediaPlaying && !typingInBox)
         {
-            if (mods == ModifierKeys.None && key == Key.Space && NowPlayingBar.IsKeyboardFocusWithin)
+            var allowSingleKeyPlayback = !_vm.IsShowingSettings;
+            if (allowSingleKeyPlayback && mods == ModifierKeys.None && key == Key.Space && NowPlayingBar.IsKeyboardFocusWithin)
             {
                 await _vm.TogglePauseAsync();
                 e.Handled = true;
             }
-            else if (mods == ModifierKeys.None && key == Key.T)
+            else if (allowSingleKeyPlayback && mods == ModifierKeys.None && key == Key.T)
             {
                 _vm.AnnouncePlaybackStatus();
                 e.Handled = true;
             }
-            else if (mods == ModifierKeys.None && key == Key.E)
+            else if (allowSingleKeyPlayback && mods == ModifierKeys.None && key == Key.E)
             {
                 await _vm.ToggleExclusiveAsync();
                 e.Handled = true;
             }
-            else if (mods == ModifierKeys.None && key == Key.F)
+            else if (allowSingleKeyPlayback && mods == ModifierKeys.None && key == Key.F)
             {
                 await _vm.ToggleFullscreenAsync();
                 e.Handled = true;
             }
-            else if (mods == ModifierKeys.None && key == Key.A)
+            else if (allowSingleKeyPlayback && mods == ModifierKeys.None && key == Key.A)
             {
                 await _vm.CycleAudioTrackDuringPlaybackAsync();
                 e.Handled = true;
             }
-            else if (mods == ModifierKeys.None && key == Key.S)
+            else if (allowSingleKeyPlayback && mods == ModifierKeys.None && key == Key.S)
             {
                 await _vm.CycleSubtitleTrackDuringPlaybackAsync();
                 e.Handled = true;
             }
-            else if (mods == ModifierKeys.Shift && key == Key.I)
+            else if (allowSingleKeyPlayback && mods == ModifierKeys.Shift && key == Key.I)
             {
                 await _vm.SkipActiveMarkerAsync();
                 e.Handled = true;
@@ -500,12 +551,12 @@ public partial class MainWindow : Window
                 await _vm.VolumeDownAsync();
                 e.Handled = true;
             }
-            else if (mods == ModifierKeys.None && key == Key.M)
+            else if (allowSingleKeyPlayback && mods == ModifierKeys.None && key == Key.M)
             {
                 await _vm.ToggleMuteAsync();
                 e.Handled = true;
             }
-            else if (mods == ModifierKeys.None && key == Key.N)
+            else if (allowSingleKeyPlayback && mods == ModifierKeys.None && key == Key.N)
             {
                 await _vm.PlayNextInQueueAsync();
                 e.Handled = true;

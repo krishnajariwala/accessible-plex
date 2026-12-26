@@ -35,9 +35,23 @@ public partial class InvitesWindow : Window
         }
     }
 
+    private void OnInvitesTabsPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Down && Keyboard.FocusedElement is System.Windows.Controls.TabItem)
+        {
+            if (InvitesTabs.Template.FindName("PART_SelectedContentHost", InvitesTabs) is UIElement contentHost)
+            {
+                if (contentHost.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)))
+                {
+                    e.Handled = true;
+                }
+            }
+        }
+    }
+
     private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (!e.Handled && e.Key == Key.Escape)
         {
             Close();
         }

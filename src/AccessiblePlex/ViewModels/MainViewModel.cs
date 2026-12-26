@@ -62,6 +62,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isShowingBrowse = true;
     [ObservableProperty] private bool _isShowingDetail;
     [ObservableProperty] private bool _isShowingDownloads;
+    [ObservableProperty] private bool _isShowingSettings;
+    private string _preSettingsView = "browse";
+    private string _preSettingsHeading = string.Empty;
 
     [ObservableProperty] private bool _isPosterGridView = true;
     [ObservableProperty] private double _uiScaleFactor = 1.0;
@@ -107,7 +110,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _pendingInviteBannerText = string.Empty;
     public bool HasPendingInvites => PendingInviteCount > 0;
 
-    public bool HasHistory => _history.Count > 0 || IsShowingDetail;
+    public bool HasHistory => _history.Count > 0 || IsShowingDetail || IsShowingSettings;
     public bool HasDetailChildren => DetailChildren.Count > 0;
     public bool HasMultipleVersions => AvailableVersions.Count > 1;
     public bool CanResumeDetail => DetailItem is not null && DetailItem.ViewOffsetMs > 0;
@@ -385,6 +388,8 @@ public sealed partial class MainViewModel : ObservableObject
         _app.EarconService.Play(EarconCue.NavigateOpen);
         IsSearchBarVisible = false;
         IsShowingDownloads = false;
+        IsShowingSettings = false;
+        OnPropertyChanged(nameof(HasHistory));
 
         switch (node.Kind)
         {
@@ -442,6 +447,7 @@ public sealed partial class MainViewModel : ObservableObject
         _currentSection = null;
         IsShowingDetail = false;
         IsShowingDownloads = false;
+        IsShowingSettings = false;
         IsShowingBrowse = true;
         ViewHeading = "Home — Continue Watching & Recently Added";
 
@@ -463,6 +469,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsBusy = true;
         IsShowingDetail = false;
         IsShowingDownloads = false;
+        IsShowingSettings = false;
         IsShowingBrowse = true;
         ViewHeading = $"{section.Title} ({section.Server.Name})";
 
@@ -489,6 +496,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsBusy = true;
         IsShowingDetail = false;
         IsShowingDownloads = false;
+        IsShowingSettings = false;
         IsShowingBrowse = true;
         ViewHeading = $"{section.Title} — Collections ({section.Server.Name})";
 
@@ -511,6 +519,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsBusy = true;
         IsShowingDetail = false;
         IsShowingDownloads = false;
+        IsShowingSettings = false;
         IsShowingBrowse = true;
         ViewHeading = "Playlists (All Servers)";
 
@@ -555,6 +564,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsBusy = true;
         IsShowingDetail = false;
         IsShowingDownloads = false;
+        IsShowingSettings = false;
         IsShowingBrowse = true;
         ViewHeading = $"Search Results for \"{SearchQuery.Trim()}\"";
 
@@ -656,6 +666,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             IsShowingBrowse = false;
             IsShowingDownloads = false;
+            IsShowingSettings = false;
             IsShowingDetail = true;
             ViewHeading = full.DisplayTitle;
             OnPropertyChanged(nameof(HasHistory));
@@ -925,9 +936,51 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    public void OpenInlineSettings()
+    {
+        if (!IsShowingSettings)
+        {
+            _preSettingsView = IsShowingDetail ? "detail" : IsShowingDownloads ? "downloads" : "browse";
+            _preSettingsHeading = ViewHeading;
+        }
+        IsSearchBarVisible = false;
+        IsShowingBrowse = false;
+        IsShowingDetail = false;
+        IsShowingDownloads = false;
+        IsShowingSettings = true;
+        ViewHeading = "Settings";
+        OnPropertyChanged(nameof(HasHistory));
+    }
+
+    public void CloseInlineSettings(bool focusContent = true)
+    {
+        if (!IsShowingSettings) return;
+        IsShowingSettings = false;
+        IsShowingDetail = _preSettingsView == "detail";
+        IsShowingDownloads = _preSettingsView == "downloads";
+        IsShowingBrowse = _preSettingsView == "browse" || (!IsShowingDetail && !IsShowingDownloads);
+        ViewHeading = string.IsNullOrWhiteSpace(_preSettingsHeading)
+            ? "Home — Continue Watching & Recently Added"
+            : _preSettingsHeading;
+        RefreshDisplaySettings();
+        OnPropertyChanged(nameof(HasHistory));
+        if (focusContent)
+        {
+            FocusContentPaneRequested?.Invoke();
+        }
+    }
+
     [RelayCommand]
     public void GoBack()
     {
+        if (IsShowingSettings)
+        {
+            _app.EarconService.Play(EarconCue.NavigateBack);
+            CloseInlineSettings();
+            _app.AnnouncementService.Announce("Closed Settings");
+            return;
+        }
+
         if (IsShowingDetail)
         {
             _app.EarconService.Play(EarconCue.NavigateBack);

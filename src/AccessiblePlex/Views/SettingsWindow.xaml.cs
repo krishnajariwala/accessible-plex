@@ -18,7 +18,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         WindowThemeHelper.EnableDarkTitleBar(this);
         _vm = new SettingsViewModel(app);
-        DataContext = _vm;
+        SettingsContent.Bind(_vm);
 
         _vm.CloseRequested += () => Close();
         _vm.RefreshServersRequested += () => { ShouldRefreshServers = true; Close(); };
@@ -30,27 +30,16 @@ public partial class SettingsWindow : Window
             dlg.ShowDialog();
         };
 
-        Loaded += async (_, _) => await _vm.LoadMpvDevicesAsync();
-    }
-
-    private void OnGeminiKeyChanged(object sender, RoutedEventArgs e)
-    {
-        if (sender is System.Windows.Controls.PasswordBox pb) _vm.PendingGeminiKey = pb.Password;
-    }
-
-    private void OnClaudeKeyChanged(object sender, RoutedEventArgs e)
-    {
-        if (sender is System.Windows.Controls.PasswordBox pb) _vm.PendingClaudeKey = pb.Password;
-    }
-
-    private void OnOpenAiKeyChanged(object sender, RoutedEventArgs e)
-    {
-        if (sender is System.Windows.Controls.PasswordBox pb) _vm.PendingOpenAiKey = pb.Password;
+        Loaded += async (_, _) =>
+        {
+            SettingsContent.FocusInitialTab();
+            await _vm.LoadMpvDevicesAsync();
+        };
     }
 
     private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (!e.Handled && e.Key == Key.Escape)
         {
             Close();
         }
