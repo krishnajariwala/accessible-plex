@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +55,7 @@ fun HomeScreen(
     recentlyAdded: List<PlexMediaItem>,
     announceAd: Boolean,
     libraryService: PlexLibraryService,
+    activeServerName: String? = null,
     onItemClick: (PlexMediaItem) -> Unit
 ) {
     LazyColumn(
@@ -61,6 +63,17 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = 32.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
+        if (!activeServerName.isNullOrBlank()) {
+            item {
+                Text(
+                    text = "Home — $activeServerName",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PlexPalette.AccentAmber,
+                    modifier = Modifier.semantics { heading() }
+                )
+            }
+        }
         if (continueWatching.isNotEmpty()) {
             item {
                 Text(

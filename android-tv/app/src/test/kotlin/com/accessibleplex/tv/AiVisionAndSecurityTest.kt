@@ -147,4 +147,22 @@ class AiVisionAndSecurityTest {
         assertTrue("AccessiblePlayerEngine must handle onVideoSizeChanged", engine.contains("onVideoSizeChanged"))
         assertTrue("AccessiblePlayerEngine must expose videoAspectRatio", engine.contains("videoAspectRatio"))
     }
+
+    @Test
+    fun serversTab_existsInDrawerAndHasAccessibleServersScreen() {
+        val vm = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/TvAppViewModel.kt").readText()
+        assertTrue("TvRoute must define SERVERS", vm.contains("SERVERS"))
+        assertTrue("TvUiState must define selectedServerId", vm.contains("selectedServerId"))
+
+        val scaffold = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/TvMainScaffold.kt").readText()
+        assertTrue("TvMainScaffold must render ServersScreen", scaffold.contains("ServersScreen("))
+        assertTrue("TvMainScaffold must include Servers drawer item", scaffold.contains("serversLabel") && scaffold.contains("TvRoute.SERVERS"))
+
+        val serversScreen = java.io.File("src/main/kotlin/com/accessibleplex/tv/ui/screens/ServersScreen.kt")
+        assertTrue("ServersScreen.kt must exist", serversScreen.exists())
+        val content = serversScreen.readText()
+        assertTrue("ServersScreen must set paneTitle = \"Plex Servers\"", content.contains("paneTitle = \"Plex Servers\""))
+        assertTrue("ServersScreen must include All Servers action", content.contains("All Servers"))
+        assertTrue("ServersScreen must include Refresh Servers action", content.contains("Refresh Servers"))
+    }
 }

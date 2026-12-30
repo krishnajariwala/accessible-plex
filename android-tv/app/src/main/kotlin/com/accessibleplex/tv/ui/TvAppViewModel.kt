@@ -44,6 +44,7 @@ enum class TvRoute {
     LOGIN,
     HOME,
     SEARCH,
+    SERVERS,
     LIBRARY,
     DETAIL,
     PLAYER,
@@ -58,6 +59,7 @@ data class TvUiState(
     val username: String = "",
     val activePin: PlexPin? = null,
     val servers: List<PlexServer> = emptyList(),
+    val selectedServerId: String? = null,
     val continueWatching: List<PlexMediaItem> = emptyList(),
     val recentlyAdded: List<PlexMediaItem> = emptyList(),
     val browseHeading: String = "Home",
@@ -121,6 +123,8 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
     private var previousRouteBeforeSettings: TvRoute = TvRoute.HOME
     private val detailBackStack = ArrayDeque<Triple<PlexMediaItem, List<PlexMediaItem>, List<PlexMediaItem>>>()
     private var currentDetailSiblings: List<PlexMediaItem> = emptyList()
+    private var allContinueWatching: List<PlexMediaItem> = emptyList()
+    private var allRecentlyAdded: List<PlexMediaItem> = emptyList()
     private var playQueue: List<PlexMediaItem> = emptyList()
     private var playQueueIndex: Int = -1
 
@@ -259,13 +263,21 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { (servers, feeds, invites) ->
                 val (cw, recent) = feeds
                 val reachableCount = servers.count { it.isReachable }
+                allContinueWatching = cw
+                allRecentlyAdded = recent
+                val preservedServerId = _uiState.value.selectedServerId?.takeIf { sid ->
+                    servers.any { it.clientIdentifier == sid && it.isReachable }
+                }
+                val filteredCw = if (preservedServerId != null) cw.filter { it.server.clientIdentifier == preservedServerId } else cw
+                val filteredRecent = if (preservedServerId != null) recent.filter { it.server.clientIdentifier == preservedServerId } else recent
                 _uiState.update {
                     it.copy(
                         route = TvRoute.HOME,
                         isLoading = false,
                         servers = servers,
-                        continueWatching = cw,
-                        recentlyAdded = recent,
+                        selectedServerId = preservedServerId,
+                        continueWatching = filteredCw,
+                        recentlyAdded = filteredRecent,
                         pendingInvites = invites
                     )
                 }
@@ -305,14 +317,79 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun applyServerFilter(serverId: String?) {
+        val filteredCw = if (serverId != null) {
+            allContinueWatching.filter { it.server.clientIdentifier == serverId }
+        } else {
+            allContinueWatching
+        }
+        val filteredRecent = if (serverId != null) {
+            allRecentlyAdded.filter { it.server.clientIdentifier == serverId }
+        } else {
+            allRecentlyAdded
+        }
+        _uiState.update {
+            it.copy(
+                selectedServerId = serverId,
+                continueWatching = filteredCw,
+                recentlyAdded = filteredRecent
+            )
+        }
+    }
+
+    fun openServers() {
+        earconManager.play(EarconCue.NAVIGATE_OPEN)
+        val servers = _uiState.value.servers
+        val reachable = servers.count { it.isReachable }
+        val activeName = servers.firstOrNull { it.clientIdentifier == _uiState.value.selectedServerId && it.isReachable }?.name ?: "All Servers"
+        _uiState.update { it.copy(route = TvRoute.SERVERS) }
+        announce("Servers. $reachable of ${servers.size} online. Currently viewing $activeName.")
+    }
+
+    fun selectServer(server: PlexServer?) {
+        if (server == null) {
+            applyServerFilter(null)
+            announce("Showing all servers.", EarconCue.OPTION_CHANGED)
+            return
+        }
+        if (!server.isReachable) {
+            announce("${server.name} is currently ${server.statusDescription}. Press Refresh Servers to retry.", EarconCue.ERROR)
+            return
+        }
+        applyServerFilter(server.clientIdentifier)
+        if (server.libraries.isEmpty()) {
+            viewModelScope.launch {
+                val libs = runCatching { libraryService.getSections(server) }.getOrDefault(emptyList())
+                _uiState.update { st -> st.copy(servers = st.servers.toList()) }
+                announce("Selected ${server.name}. ${libs.size} libraries available.", EarconCue.OPTION_CHANGED)
+            }
+        } else {
+            announce("Selected ${server.name}. ${server.libraries.size} libraries available.", EarconCue.OPTION_CHANGED)
+        }
+    }
+
+    fun openServerHome(server: PlexServer) {
+        applyServerFilter(server.clientIdentifier)
+        earconManager.play(EarconCue.NAVIGATE_OPEN)
+        _uiState.update { it.copy(route = TvRoute.HOME, browseHeading = "Home — ${server.name}") }
+        announce("Home for ${server.name}")
+    }
+
     fun openHome() {
         earconManager.play(EarconCue.NAVIGATE_OPEN)
-        _uiState.update { it.copy(route = TvRoute.HOME, browseHeading = "Home") }
+        val activeName = _uiState.value.servers.firstOrNull { it.clientIdentifier == _uiState.value.selectedServerId && it.isReachable }?.name
+        _uiState.update { it.copy(route = TvRoute.HOME, browseHeading = if (activeName != null) "Home — $activeName" else "Home") }
     }
 
     fun openSearch() {
         earconManager.play(EarconCue.NAVIGATE_OPEN)
-        _uiState.update { it.copy(route = TvRoute.SEARCH, browseHeading = "Search All Servers") }
+        val activeName = _uiState.value.servers.firstOrNull { it.clientIdentifier == _uiState.value.selectedServerId && it.isReachable }?.name
+        _uiState.update {
+            it.copy(
+                route = TvRoute.SEARCH,
+                browseHeading = if (activeName != null) "Search $activeName" else "Search All Servers"
+            )
+        }
     }
 
     fun updateSearchQuery(query: String) {
@@ -322,11 +399,17 @@ class TvAppViewModel(application: Application) : AndroidViewModel(application) {
     fun executeSearch() {
         val q = _uiState.value.searchQuery.trim()
         if (q.isBlank()) return
+        val selectedServer = _uiState.value.servers.firstOrNull {
+            it.clientIdentifier == _uiState.value.selectedServerId && it.isReachable
+        }
+        val targets = if (selectedServer != null) listOf(selectedServer) else _uiState.value.servers
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, statusMessage = "Searching all servers for $q...") }
-            val results = libraryService.searchAllServers(_uiState.value.servers, q)
+            val scopeLabel = selectedServer?.name ?: "all servers"
+            _uiState.update { it.copy(isLoading = true, statusMessage = "Searching $scopeLabel for $q...") }
+            val results = libraryService.searchAllServers(targets, q)
+            val heading = if (selectedServer != null) "Results for \"$q\" on ${selectedServer.name}" else "Results for \"$q\""
             _uiState.update {
-                it.copy(isLoading = false, browseItems = results, browseHeading = "Results for \"$q\"")
+                it.copy(isLoading = false, browseItems = results, browseHeading = heading)
             }
             announce("Found ${results.size} results for $q", EarconCue.SEARCH_COMPLETE)
         }

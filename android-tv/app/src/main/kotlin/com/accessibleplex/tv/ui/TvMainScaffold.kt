@@ -39,6 +39,7 @@ import com.accessibleplex.tv.ui.screens.HomeScreen
 import com.accessibleplex.tv.ui.screens.InvitesScreen
 import com.accessibleplex.tv.ui.screens.LoginScreen
 import com.accessibleplex.tv.ui.screens.PlayerScreen
+import com.accessibleplex.tv.ui.screens.ServersScreen
 import com.accessibleplex.tv.ui.screens.SettingsScreen
 import com.accessibleplex.tv.ui.screens.UpdateAvailableDialog
 import com.accessibleplex.tv.ui.theme.PlexPalette
@@ -126,6 +127,7 @@ fun TvMainScaffold(
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val activeServer = state.servers.firstOrNull { it.clientIdentifier == state.selectedServerId && it.isReachable }
 
     NavigationDrawer(
         drawerState = drawerState,
@@ -161,6 +163,18 @@ fun TvMainScaffold(
                     onClick = { vm.openSearch() }
                 )
 
+                val serversLabel = when {
+                    activeServer != null -> "Servers: ${activeServer.name}"
+                    state.servers.isNotEmpty() -> "Servers (${state.servers.size})"
+                    else -> "Servers"
+                }
+                AccessibleDrawerItem(
+                    label = serversLabel,
+                    glyph = "▤",
+                    selected = state.route == TvRoute.SERVERS,
+                    onClick = { vm.openServers() }
+                )
+
                 val invitesLabel = if (state.pendingInvites.isNotEmpty()) {
                     "Invites (${state.pendingInvites.size})"
                 } else "Invites"
@@ -171,8 +185,8 @@ fun TvMainScaffold(
                     onClick = { vm.openInvites() }
                 )
 
-                val reachableServers = state.servers.filter { it.isReachable }
-                reachableServers.forEach { server ->
+                val drawerServers = if (activeServer != null) listOf(activeServer) else state.servers.filter { it.isReachable }
+                drawerServers.forEach { server ->
                     Spacer(Modifier.height(6.dp))
                     Text(
                         server.name,
@@ -184,7 +198,7 @@ fun TvMainScaffold(
                         modifier = Modifier.padding(horizontal = 10.dp)
                     )
                     server.libraries.forEach { lib ->
-                        val libLabel = if (reachableServers.size > 1) "${lib.title}, ${server.name}" else lib.title
+                        val libLabel = if (drawerServers.size > 1) "${lib.title}, ${server.name}" else lib.title
                         AccessibleDrawerItem(
                             label = libLabel,
                             glyph = "▸",
@@ -212,7 +226,18 @@ fun TvMainScaffold(
                         recentlyAdded = state.recentlyAdded,
                         announceAd = state.settings.announceAdWhileBrowsing,
                         libraryService = vm.libraryService,
+                        activeServerName = activeServer?.name,
                         onItemClick = { vm.openDetail(it) }
+                    )
+                    TvRoute.SERVERS -> ServersScreen(
+                        servers = state.servers,
+                        selectedServerId = state.selectedServerId,
+                        isLoading = state.isLoading,
+                        onSelectAllServers = { vm.selectServer(null) },
+                        onSelectServer = { vm.selectServer(it) },
+                        onOpenServerHome = { vm.openServerHome(it) },
+                        onOpenLibrary = { vm.openLibrary(it) },
+                        onRefreshServers = { vm.refreshServersAndHome() }
                     )
                     TvRoute.SEARCH -> GridBrowseScreen(
                         heading = state.browseHeading,
